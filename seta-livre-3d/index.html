@@ -86,7 +86,8 @@ html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Bal
 /* dialogs: drawn as glass too; the HUD steps aside while one is open */
 .glassUI .panel{background:rgba(50,20,120,.1);-webkit-backdrop-filter:none;backdrop-filter:none}
 .glassUI .panel .card,.glassUI .panel .ribbon,.glassUI .panel .cta{background:none;border-color:transparent;box-shadow:none}
-.glassUI .panel .cta:active{transform:scale(.96)}
+.glassUI .panel .cta{border-radius:99px}.glassUI .panel .cta:active{transform:scale(.96)}
+.glassUI .bst{border-radius:32px}
 .glassUI.pz .top,.glassUI.pz .hud,.glassUI.pz .boost{opacity:0}
 .glassUI .sq,.glassUI .timer,.glassUI .bst{background:none;border-color:transparent;box-shadow:none}
 
@@ -882,10 +883,10 @@ vec3 layer(vec2 p,float lay,vec3 under){
   vec3 L1=normalize(vec3(-.4,.8,.5)*uEnvRot),L2=normalize(vec3(-.85,-.2,.5)*uEnvRot),L3=normalize(vec3(.8,-.35,.5)*uEnvRot);
   vec3 sp=vec3(1.,.97,.9)*pow(max(dot(R,L1),0.),26.)*1.1+vec3(.6,1.,1.)*pow(max(dot(R,L2),0.),18.)*.55+vec3(1.,.6,.95)*pow(max(dot(R,L3),0.),18.)*.55;
   sp+=vec3(1.)*pow(max(dot(R,L1),0.),3.)*.06;
-  vec3 rc=mix(vec3(.35,.95,1.),vec3(1.,.45,.9),smoothstep(-.7,.7,g.x));   // rims: cyan on the left, pink on the right
+  vec3 rc=mix(vec3(.35,.95,1.),vec3(1.,.45,.9),smoothstep(-.8,.8,g.x-g.y*.6));   // rims: cyan toward the top left, pink toward the bottom right
   if(lay>.5)rc=mix(rc,vec3(.95,.6,1.),.6);
   float edge=exp(-e/(1.3*px));
-  c+=rc*(sl*sl*sl*.22+edge*.55)+sp*ex.z;
+  c+=rc*(sl*sl*.3+edge*.55)+sp*ex.z;
   c=mix(c,vec3(1.),pow(1.-n.z,3.)*.22);
   float cov=clamp(.5-d/px,0.,1.)*clamp(al,0.,1.);
   return mix(mix(under,outC,clamp(al,0.,1.)),c,cov);}
@@ -909,7 +910,7 @@ const GL_EL=[];
 function glassSetup(){const top=$('.top'),hud=$('.hud'),bo=$('.boost');
   GL_EL.push([$('.top .pill'),0,0,[.45,.62,1,.26],top,0,13,1,1],[$('#lvN'),1,0,[.45,.62,1,.26],top,0,13,1,1],
     [$('.bar'),2,22,[.5,.62,1,.2],hud,0,13,1,1],[$('#tab'),0,0,[.5,.66,1,.24],hud,0,12,1,1],
-    ...[...document.querySelectorAll('.bst')].map(e=>[e,3,24,[.82,.6,1,.32],bo,0,18,1.2,1.6]),
+    ...[...document.querySelectorAll('.bst')].map(e=>[e,3,32,[.52,.6,1,.32],bo,0,26,1.2,1.8]),
     [$('#diff'),0,0,[.6,.3,1,.74],hud,1,9,1,1],                               // the difficulty tag: purple glass lying on the bar
     [$('#bRestart'),1,13,[.4,.17,.9,.9],hud,1,12,.9,1.8],[$('#bPause'),1,13,[.4,.17,.9,.9],hud,1,12,.9,1.8],   // purple jelly buttons
     [$('#timer'),2,14,[.28,.36,.85,.34],hud,1,7,0,.6])}                    // the timer: a thin, darker pane set into the bar
@@ -923,7 +924,7 @@ function updGlass(){if(!GL_EL.length)glassSetup();const U=glass.uniforms,sx=cv.w
   for(const id of panels){const pn=$(id),o=+getComputedStyle(pn).opacity;if(o<.01)continue;P=Math.max(P,o);
     add(pn.querySelector('.card'),0,32,[.6,.56,1,.36],o,2,22,1,1.2,5.5);
     const rb=pn.querySelector('.ribbon');if(rb)add(rb,3,0,[.6,.3,1,.74],o,3,9,1,1);
-    [...pn.querySelectorAll('.cta')].forEach((b,i)=>add(b,i%3,20,b.classList.contains('alt')?[.45,.22,.92,.84]:[1,.6,.2,.82],o,3,12,.8,1.6,5.5))}
+    [...pn.querySelectorAll('.cta')].forEach((b,i)=>add(b,i%3,0,b.classList.contains('alt')?[.5,.3,.95,.5]:[1,.62,.25,.6],o,3,24,.9,1.8,4.5))}
   document.body.classList.toggle('pz',P>.01);U.uBlur.value=P;
   const op=new Map();
   for(const [el,gr,rad,tc,box,lay,bw,ha,gl] of GL_EL){if(!op.has(box))op.set(box,+getComputedStyle(box).opacity);add(el,gr,rad,tc,op.get(box),lay,bw,ha,gl)}
