@@ -220,13 +220,13 @@ const DIFF=['Fácil','Médio','Difícil','Super difícil'];
 // holographic palettes: [top cyan, left/front pink, right violet, bottom gold, edge glow]
 const THEMES=[['#2ee8ff','#a8a6ff','#c25cff','#ff78bf','#ff52c6','#ff9a78','#ff9534'],['#38e2ff','#9fb2ff','#a868ff','#ff80b0','#ff5cb2','#ffa070','#ff9c3a'],['#40d8ff','#b3a4ff','#cf58f5','#fa78cb','#ee4ed6','#ff9480','#ff9236']];
 const LV=[
-  ['Aquecimento',[3,3,3],3,0],['Primeiro nó',[4,4,4],4,0],['Torre',[4,6,4],5,1],['Cubo',[5,5,5],5,1],
-  ['Laje',[7,3,7],6,1],['Labirinto',[6,6,6],6,2],['Coluna',[5,8,5],7,2],['Cubo grande',[7,7,7],7,2],
-  ['Bloco',[9,6,7],8,2],['Mestre',[8,8,8],8,3],['Grande mestre',[9,9,9],9,3],['Labirinto neon',[10,10,10],10,3]];
+  ['Aquecimento',[4,4,4],5,0],['Primeiro nó',[5,5,5],6,0],['Torre',[5,7,5],7,1],['Cubo',[6,6,6],8,1],
+  ['Laje',[8,4,8],9,1],['Labirinto',[8,8,8],10,2],['Coluna',[6,10,6],10,2],['Cubo grande',[9,9,9],12,2],
+  ['Bloco',[11,8,9],12,2],['Mestre',[10,10,10],13,3],['Grande mestre',[11,11,11],14,3],['Labirinto neon',[12,12,12],15,3]];
 function spec(i){
   if(i<LV.length)return LV[i];
-  const r=rng(i*977+13),c=r()<.6,n=9+Math.floor(r()*3);
-  return[c?'Cubo':'Prisma',c?[n,n,n]:[n,7+Math.floor(r()*4),8+Math.floor(r()*4)],8+Math.floor(r()*4),3];
+  const r=rng(i*977+13),c=r()<.6,n=10+Math.floor(r()*3);
+  return[c?'Cubo':'Prisma',c?[n,n,n]:[n,8+Math.floor(r()*4),9+Math.floor(r()*4)],13+Math.floor(r()*4),3];
 }
 
 /* ---------- board: cells on the surface of a W×H×D box ---------- */
@@ -258,14 +258,14 @@ function generate(B,Lmax,R){
         const lane=B.ray(h.p,t);if(lane.some(k=>occ.has(k)))continue;
         const ls=new Set(lane),inP=new Set([hk]),path=[{p:h.p,n:h.n}];
         const ok=k=>free(k)&&!ls.has(k)&&!inP.has(k);
-        const target=2+Math.floor(R()**.75*(Lmax-1));
+        const target=3+Math.floor(R()**.5*(Lmax-2));
         let st=B.step(h.p,h.n,mul(t,-1));
         while(path.length<target){
           const k=K(st.p);if(!ok(k))break;
           path.push({p:st.p,n:st.n});inP.add(k);
           const opts=[st.t,crs(st.n,st.t),crs(st.t,st.n)].map(d=>B.step(st.p,st.n,d)).filter(o=>ok(K(o.p)));
           if(!opts.length)break;
-          const w=opts.map((o,j)=>{const deg=B.tdirs(o.n).filter(d=>ok(K(B.step(o.p,o.n,d).p))).length;return(j?1.15:.85)/(1+deg)});
+          const w=opts.map((o,j)=>{const deg=B.tdirs(o.n).filter(d=>ok(K(B.step(o.p,o.n,d).p))).length;return(j?1.3:.5)/(1+deg)});
           let r=R()*w.reduce((s,x)=>s+x,0),pick=opts[0];
           for(let j=0;j<opts.length;j++){r-=w[j];if(r<=0){pick=opts[j];break}}
           st=pick;
@@ -287,7 +287,7 @@ function generate(B,Lmax,R){
       if(occ.has(k))continue;const c=B.cells.get(k);
       for(const d of shuffle(B.tdirs(c.n),R)){
         const nk=K(B.step(c.p,c.n,d).p),id=occ.get(nk);if(id===undefined)continue;
-        const a=arrows[id];if(K(a.cells[0].p)!==nk||a.cells.length>=Lmax+3)continue;
+        const a=arrows[id];if(K(a.cells[0].p)!==nk||a.cells.length>=Lmax+5)continue;
         if((owners.get(k)||[]).some(j=>j>=id))continue;
         a.cells.unshift({p:c.p,n:c.n});occ.set(k,id);ch=true;break;
       }
@@ -390,7 +390,7 @@ bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);
   diffuseColor.rgb=mix(col*.09,vec3(0.),edge);
   totalEmissiveRadiance=mix(col*.84+fr*col*.15,rim,edge);`)};
 /* ---------- arrow ribbons ---------- */
-const PROF=7,RW=.07,RH=.026,LIFT=.013;
+const PROF=7,RW=.077,RH=.0286,LIFT=.013;
 function fillet(raw,r=.25){ // round the corners of the cell path, including folds over edges
   const out=[raw[0]];
   for(let i=1;i<raw.length-1;i++){
@@ -438,8 +438,8 @@ function ribbon(pts){
   const e=rings[rings.length-1];
   return{g,segs:rings.length-1,end:{p:e.p,T:e.T,B:e.B,N:e.N}};
 }
-const headGeo=(()=>{const s=new THREE.Shape();s.moveTo(-.155,-.02);s.lineTo(.155,-.02);s.lineTo(0,.28);s.closePath();
-  return new THREE.ExtrudeGeometry(s,{depth:.024,bevelEnabled:true,bevelThickness:.01,bevelSize:.012,bevelSegments:2})})();
+const headGeo=(()=>{const s=new THREE.Shape();s.moveTo(-.17,-.022);s.lineTo(.17,-.022);s.lineTo(0,.308);s.closePath();
+  return new THREE.ExtrudeGeometry(s,{depth:.026,bevelEnabled:true,bevelThickness:.011,bevelSize:.013,bevelSegments:2})})();
 const INK='#24084a';
 const m4=new THREE.Matrix4();
 function placeHead(A,e){A.head.position.copy(e.p).addScaledVector(e.N,LIFT);A.head.quaternion.setFromRotationMatrix(m4.makeBasis(e.B,e.T,e.N))}
