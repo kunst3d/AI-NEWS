@@ -220,13 +220,13 @@ const DIFF=['Fácil','Médio','Difícil','Super difícil'];
 // holographic palettes: [top cyan, left/front pink, right violet, bottom gold, edge glow]
 const THEMES=[['#2ee8ff','#a8a6ff','#c25cff','#ff78bf','#ff52c6','#ff9a78','#ff9534'],['#38e2ff','#9fb2ff','#a868ff','#ff80b0','#ff5cb2','#ffa070','#ff9c3a'],['#40d8ff','#b3a4ff','#cf58f5','#fa78cb','#ee4ed6','#ff9480','#ff9236']];
 const LV=[
-  ['Aquecimento',[4,4,4],5,0],['Primeiro nó',[5,5,5],6,0],['Torre',[5,7,5],7,1],['Cubo',[6,6,6],8,1],
-  ['Laje',[8,4,8],9,1],['Labirinto',[8,8,8],10,2],['Coluna',[6,10,6],10,2],['Cubo grande',[9,9,9],12,2],
-  ['Bloco',[11,8,9],12,2],['Mestre',[10,10,10],13,3],['Grande mestre',[11,11,11],14,3],['Labirinto neon',[12,12,12],15,3]];
+  ['Aquecimento',[5,5,5],7,0],['Primeiro nó',[6,6,6],8,0],['Torre',[6,9,6],9,1],['Cubo',[8,8,8],10,1],
+  ['Laje',[10,5,10],11,1],['Labirinto',[10,10,10],12,2],['Coluna',[8,12,8],12,2],['Cubo grande',[12,12,12],14,2],
+  ['Bloco',[14,10,12],14,2],['Mestre',[13,13,13],16,3],['Grande mestre',[14,14,14],17,3],['Labirinto neon',[15,15,15],18,3]];
 function spec(i){
   if(i<LV.length)return LV[i];
-  const r=rng(i*977+13),c=r()<.6,n=10+Math.floor(r()*3);
-  return[c?'Cubo':'Prisma',c?[n,n,n]:[n,8+Math.floor(r()*4),9+Math.floor(r()*4)],13+Math.floor(r()*4),3];
+  const r=rng(i*977+13),c=r()<.6,n=13+Math.floor(r()*4);
+  return[c?'Cubo':'Prisma',c?[n,n,n]:[n,10+Math.floor(r()*5),11+Math.floor(r()*5)],16+Math.floor(r()*5),3];
 }
 
 /* ---------- board: cells on the surface of a W×H×D box ---------- */
@@ -243,57 +243,121 @@ function makeBoard(S){
   return{S,cells,step,ray,tdirs};
 }
 
-/* Arrows are placed in reverse order of removal: each new arrow's exit lane must be
-   clear of every arrow already placed, so removing them last-placed-first always works. */
+/* Every arrow carries a removal key: higher keys leave first. The rule that keeps a level
+   solvable: an arrow's exit lane may only hold cells of arrows with a higher key. Arrows are
+   first placed in reverse order of removal, then every hole is filled by growing a neighbour,
+   starting a new arrow, or splitting a neighbour in two, each time checking the rule. */
+const MINL=3;
 function generate(B,Lmax,R){
-  const occ=new Map(),arrows=[],keys=[...B.cells.keys()];
+  const keys=[...B.cells.keys()],occ=new Map(),lanes=new Map(),arrows=[],maxL=Lmax+6;
+  const hk=a=>a.cells[a.cells.length-1];
+  const addLane=a=>{a.lane=B.ray(hk(a).p,a.t);for(const k of a.lane){let s=lanes.get(k);if(!s)lanes.set(k,s=new Set());s.add(a)}};
+  const dropLane=a=>{for(const k of a.lane)lanes.get(k).delete(a)};
+  const put=a=>{a.cells.forEach(c=>occ.set(K(c.p),a));addLane(a);arrows.push(a)};
+  // highest key among arrows whose lane covers these cells, lowest key among arrows sitting in this lane
+  const hiLane=(ks,skip)=>{let m=-Infinity;for(const k of ks){const s=lanes.get(k);if(s)for(const a of s)if(a!==skip&&a.key>m)m=a.key}return m};
+  const loOcc=lane=>{let m=Infinity;for(const k of lane){const a=occ.get(k);if(a&&a.key<m)m=a.key}return m};
+  const pickKey=(lo,hi)=>lo===-Infinity?(hi===Infinity?0:hi-1):hi===Infinity?lo+1:(lo+hi)/2;
+  // direction at h that points away from the previous cell x
+  const dirFrom=(x,h)=>B.tdirs(h.n).find(t=>K(B.step(h.p,h.n,mul(t,-1)).p)===K(x.p));
+  // key window for a would-be arrow (cells tail→head), or null if it can never be removed
+  const win=(cells,t)=>{
+    const ks=new Set(cells.map(c=>K(c.p))),lane=B.ray(cells[cells.length-1].p,t);
+    if(lane.some(k=>ks.has(k)))return null;
+    const lo=hiLane(ks),hi=loOcc(lane);return lo<hi?pickKey(lo,hi):null};
+  // grow a path backward from a head through cells accepted by ok(), preferring turns
+  const grow=(h,t,ok,target)=>{
+    const path=[{p:h.p,n:h.n}],inP=new Set([K(h.p)]),lane=new Set(B.ray(h.p,t));
+    let st=B.step(h.p,h.n,mul(t,-1));
+    while(path.length<target){
+      const k=K(st.p);if(!ok(k)||inP.has(k)||lane.has(k))break;
+      path.push({p:st.p,n:st.n});inP.add(k);
+      const opts=[st.t,crs(st.n,st.t),crs(st.t,st.n)].map(d=>B.step(st.p,st.n,d)).filter(o=>{const q=K(o.p);return ok(q)&&!inP.has(q)&&!lane.has(q)});
+      if(!opts.length)break;
+      const w=opts.map((o,j)=>{const deg=B.tdirs(o.n).filter(d=>{const q=K(B.step(o.p,o.n,d).p);return ok(q)&&!inP.has(q)}).length;return(j?1.3:.5)/(1+deg)});
+      let r=R()*w.reduce((s,x)=>s+x,0),pk=opts[0];
+      for(let j=0;j<opts.length;j++){r-=w[j];if(r<=0){pk=opts[j];break}}
+      st=pk;
+    }
+    return path.reverse();
+  };
   const free=k=>B.cells.has(k)&&!occ.has(k);
-  let progress=true;
-  while(progress){
+  // 1. reverse-order placement: each new arrow leaves first, so its lane must be empty
+  for(let progress=true;progress;){
     progress=false;shuffle(keys,R);
-    for(const hk of keys){
-      if(occ.has(hk))continue;
-      const h=B.cells.get(hk);
-      for(const t of shuffle(B.tdirs(h.n),R)){
-        const lane=B.ray(h.p,t);if(lane.some(k=>occ.has(k)))continue;
-        const ls=new Set(lane),inP=new Set([hk]),path=[{p:h.p,n:h.n}];
-        const ok=k=>free(k)&&!ls.has(k)&&!inP.has(k);
-        const target=3+Math.floor(R()**.5*(Lmax-2));
-        let st=B.step(h.p,h.n,mul(t,-1));
-        while(path.length<target){
-          const k=K(st.p);if(!ok(k))break;
-          path.push({p:st.p,n:st.n});inP.add(k);
-          const opts=[st.t,crs(st.n,st.t),crs(st.t,st.n)].map(d=>B.step(st.p,st.n,d)).filter(o=>ok(K(o.p)));
-          if(!opts.length)break;
-          const w=opts.map((o,j)=>{const deg=B.tdirs(o.n).filter(d=>ok(K(B.step(o.p,o.n,d).p))).length;return(j?1.3:.5)/(1+deg)});
-          let r=R()*w.reduce((s,x)=>s+x,0),pick=opts[0];
-          for(let j=0;j<opts.length;j++){r-=w[j];if(r<=0){pick=opts[j];break}}
-          st=pick;
-        }
-        if(path.length<2)continue;
-        path.reverse();const id=arrows.length;
-        for(const c of path)occ.set(K(c.p),id);
-        arrows.push({cells:path,t});progress=true;break;
-      }
-    }
-  }
-  // fill the gaps: grow tails into free cells, unless the cell lies on the exit lane
-  // of this arrow or of any arrow that must leave before it
-  const owners=new Map();
-  arrows.forEach((a,id)=>B.ray(a.cells[a.cells.length-1].p,a.t).forEach(k=>{if(!owners.has(k))owners.set(k,[]);owners.get(k).push(id)}));
-  for(let ch=true;ch;){
-    ch=false;
     for(const k of keys){
-      if(occ.has(k))continue;const c=B.cells.get(k);
-      for(const d of shuffle(B.tdirs(c.n),R)){
-        const nk=K(B.step(c.p,c.n,d).p),id=occ.get(nk);if(id===undefined)continue;
-        const a=arrows[id];if(K(a.cells[0].p)!==nk||a.cells.length>=Lmax+5)continue;
-        if((owners.get(k)||[]).some(j=>j>=id))continue;
-        a.cells.unshift({p:c.p,n:c.n});occ.set(k,id);ch=true;break;
+      if(occ.has(k))continue;const h=B.cells.get(k);
+      for(const t of shuffle(B.tdirs(h.n),R)){
+        if(B.ray(h.p,t).some(q=>occ.has(q)))continue;
+        const path=grow(h,t,free,MINL+Math.floor(R()**.5*(Lmax-MINL+1)));
+        if(path.length<MINL)continue;
+        put({cells:path,t,key:arrows.length});progress=true;break;
       }
     }
   }
-  return{arrows,fill:occ.size/B.cells.size};
+  // 2. fill every hole
+  const tryCell=k=>{
+    const c=B.cells.get(k),C={p:c.p,n:c.n};
+    // grow a neighbour's tail into the hole
+    for(const d of shuffle(B.tdirs(c.n),R)){
+      const nk=K(B.step(c.p,c.n,d).p),A=occ.get(nk);
+      if(A&&K(A.cells[0].p)===nk&&A.cells.length<maxL&&!A.lane.includes(k)&&hiLane([k])<A.key){A.cells.unshift(C);occ.set(k,A);return true}
+    }
+    // push a head forward into the hole
+    const ls=lanes.get(k);
+    if(ls)for(const A of ls)if(A.lane[0]===k&&A.cells.length<maxL&&hiLane([k],A)<A.key){dropLane(A);A.cells.push(C);occ.set(k,A);addLane(A);return true}
+    // start a new arrow inside the empty region
+    for(const t of shuffle(B.tdirs(c.n),R)){
+      const path=grow(c,t,free,Lmax);if(path.length<MINL)continue;
+      const key=win(path,t);if(key===null)continue;
+      put({cells:path,t,key});return true;
+    }
+    // split a neighbour: one part keeps its head, the other ends in the hole
+    for(const d of shuffle(B.tdirs(c.n),R)){
+      const nk=K(B.step(c.p,c.n,d).p),A=occ.get(nk);if(!A)continue;
+      const i=A.cells.findIndex(q=>K(q.p)===nk),n=A.cells.length;
+      // a) cells[0..i] + hole become a new arrow headed into the hole
+      if(i+1>=MINL-1&&n-i-1>=MINL){
+        const part=A.cells.slice(0,i+1).concat([C]),t=dirFrom(A.cells[i],C);
+        if(t){const keep=A.cells.slice(i+1),old=A.cells;A.cells=keep;
+          const key=win(part,t);
+          if(key!==null){put({cells:part,t,key});return true}
+          A.cells=old}
+      }
+      // b) hole + cells[i..] keep the head; cells[0..i-1] become a new arrow
+      if(i>=MINL&&n-i+1>=MINL&&!A.lane.includes(k)&&hiLane([k])<A.key){
+        const rest=A.cells.slice(0,i),t=dirFrom(rest[rest.length-2],rest[rest.length-1]);
+        if(t){const old=A.cells;A.cells=[C].concat(old.slice(i));occ.set(k,A);
+          const key=win(rest,t);
+          if(key!==null){put({cells:rest,t,key});return true}
+          A.cells=old;occ.delete(k)}
+      }
+    }
+    return false;
+  };
+  const fillAll=()=>{for(let ch=true;ch;){ch=false;for(const k of shuffle(keys,R))if(!occ.has(k)&&tryCell(k))ch=true}};
+  fillAll();
+  // 3. stubborn holes: lift a neighbouring arrow and rebuild the region; undo if that fails
+  const rebuild=()=>{occ.clear();lanes.clear();for(const a of arrows){a.cells.forEach(c=>occ.set(K(c.p),a));addLane(a)}};
+  for(let pass=0;pass<4;pass++){
+    const hs=keys.filter(k=>!occ.has(k));if(!hs.length)break;
+    for(const h of hs){
+      if(occ.has(h))continue;const c=B.cells.get(h);
+      const nbs=shuffle([...new Set(B.tdirs(c.n).map(d=>occ.get(K(B.step(c.p,c.n,d).p))).filter(Boolean))],R);
+      let done=false;
+      for(const A of nbs){
+        for(let tr=0;tr<3&&!done;tr++){
+          const snap=arrows.map(a=>[a,a.cells.slice()]),need=[h,...A.cells.map(q=>K(q.p))];
+          arrows.splice(arrows.indexOf(A),1);rebuild();fillAll();
+          if(need.every(k=>occ.has(k)))done=true;
+          else{arrows.length=0;for(const [a,cl] of snap){a.cells=cl;arrows.push(a)}rebuild()}
+        }
+        if(done)break;
+      }
+    }
+  }
+  arrows.sort((a,b)=>b.key-a.key);
+  return{arrows:arrows.map(a=>({cells:a.cells,t:a.t})),fill:occ.size/B.cells.size};
 }
 
 /* ---------- renderer & scene ---------- */
@@ -390,7 +454,7 @@ bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);
   diffuseColor.rgb=mix(col*.09,vec3(0.),edge);
   totalEmissiveRadiance=mix(col*.84+fr*col*.15,rim,edge);`)};
 /* ---------- arrow ribbons ---------- */
-const PROF=7,RW=.077,RH=.0286,LIFT=.013;
+const PROF=7,LIFT=.013;let RW=.115,RH=.043; // widened on finer grids so lines keep their on-screen weight
 function fillet(raw,r=.25){ // round the corners of the cell path, including folds over edges
   const out=[raw[0]];
   for(let i=1;i<raw.length-1;i++){
@@ -438,8 +502,9 @@ function ribbon(pts){
   const e=rings[rings.length-1];
   return{g,segs:rings.length-1,end:{p:e.p,T:e.T,B:e.B,N:e.N}};
 }
-const headGeo=(()=>{const s=new THREE.Shape();s.moveTo(-.17,-.022);s.lineTo(.17,-.022);s.lineTo(0,.308);s.closePath();
-  return new THREE.ExtrudeGeometry(s,{depth:.026,bevelEnabled:true,bevelThickness:.011,bevelSize:.013,bevelSegments:2})})();
+function makeHead(g){const s=new THREE.Shape(),w=.23*g,b=-.03*g,h=.4*Math.min(g,1.12);s.moveTo(-w,b);s.lineTo(w,b);s.lineTo(0,h);s.closePath();
+  return new THREE.ExtrudeGeometry(s,{depth:.036*g,bevelEnabled:true,bevelThickness:.014*g,bevelSize:.016*g,bevelSegments:2})}
+let headGeo=makeHead(1);
 const INK='#24084a';
 const m4=new THREE.Matrix4();
 function placeHead(A,e){A.head.position.copy(e.p).addScaledVector(e.N,LIFT);A.head.quaternion.setFromRotationMatrix(m4.makeBasis(e.B,e.T,e.N))}
@@ -502,7 +567,7 @@ function buildArrow(a,i){
   const fil=fillet(raw),hd=a.cells[a.cells.length-1],lane=board.ray(hd.p,a.t),base=toPath(fil);
   const ext=fil.slice();for(let j=1;j<=lane.length;j++)ext.push({p:add(hd.p,mul(a.t,j)),n:hd.n});
   const edge=add(hd.p,mul(a.t,lane.length+.5));ext.push({p:edge,n:hd.n,free:true},{p:add(edge,mul(a.t,base.L+radius*2+4)),n:hd.n,free:true});
-  const mat=new THREE.MeshStandardMaterial({color:lin(INK),roughness:.6,metalness:0,envMapIntensity:.06,emissive:new THREE.Color(0)});
+  const mat=new THREE.MeshStandardMaterial({color:lin(INK),roughness:.6,metalness:0,envMapIntensity:.06,emissive:new THREE.Color(0)});mat.userData.em=new THREE.Color(0);
   const rb=ribbon(fil.map(proj));
   const mesh=new THREE.Mesh(rb.g,mat),head=new THREE.Mesh(headGeo,mat);
   const A={i,cells:a.cells,t:a.t,keys:a.cells.map(c=>K(c.p)),hd,base,ext:toPath(ext),mat,mesh,head,segs:rb.segs,alive:true,busy:false,ready:false};
@@ -523,13 +588,13 @@ function loadLevel(i){
   clearLevel();lvl=i;setZap(false);
   const [name,dims,Lmax,d]=spec(i);S=dims;half=S.map(v=>v/2);radius=Math.hypot(...S)/2;
   board=makeBoard(S);
-  let best=null;for(let s=0;s<4;s++){const g=generate(board,Lmax,rng(i*1013+s*7+1));if(!best||g.fill>best.fill)best=g;if(g.fill>.93)break}
+  let best=null;for(let s=0;s<40;s++){const g=generate(board,Lmax,rng(i*1013+s*7+1));if(!best||g.fill>best.fill)best=g;if(g.fill>=1)break}
   themeI=i%THEMES.length;
-  BR=clamp(.1+Math.max(...S)*.025,.17,.3);BU.uR.value=BR;BI=half.map(v=>v-BR);const th=THEMES[themeI];
+  BR=clamp(.1+Math.max(...S)*.025,.17,.3);{const g=Math.sqrt(Math.max(1,Math.max(...S)/12));RW=.115*g;RH=.043*g;headGeo.dispose();headGeo=makeHead(g)}BU.uR.value=BR;BI=half.map(v=>v-BR);const th=THEMES[themeI];
   BU.uH.value.set(...half);BU.uI.value.set(...BI);BC.forEach((u,j)=>BU[u].value.set(th[j]));
   body=new THREE.Mesh(bodyGeo(S,BR),bodyMat);pivot.add(body);
   arrows=best.arrows.map(buildArrow);
-  arrows.forEach(A=>A.keys.forEach(k=>grid.set(k,A)));
+  arrows.forEach(A=>A.keys.forEach(k=>grid.set(k,A)));countFaces();
   hearts=4;mistakes=0;alive=total=arrows.length;combo=0;zoom=1;psz=Math.max(1,radius/4);readyN=0;timerOn=false;
   timeLeft=Math.max(60,Math.ceil(total*2.6/10)*10);
   $('#lvN').textContent='Nível '+(i+1);$('#diff').textContent=DIFF[d];
@@ -540,7 +605,7 @@ function loadLevel(i){
   const order=arrows.slice().sort(()=>Math.random()-.5),stp=Math.min(.018,.9/total);
   order.forEach((A,j)=>{A.mesh.geometry.setDrawRange(0,0);A.head.scale.setScalar(.001);
     tween(.32,k=>{A.mesh.geometry.setDrawRange(0,Math.ceil(k*A.segs)*(PROF-1)*6)},()=>{
-      tween(.25,k=>A.head.scale.setScalar(.001+eOutBack(k)),()=>{A.ready=true;if(++readyN===total)timerOn=true});if(j%4===0)sfx.tick()},.4+j*stp)});
+      tween(.25,k=>A.head.scale.setScalar(.001+eOutBack(k)),()=>{A.ready=true;readyN++});if(j%4===0)sfx.tick()},.4+j*stp)});
 }
 function updHud(){
   $('#left').textContent=alive;$('#time').textContent=fmt(timeLeft);
@@ -575,11 +640,38 @@ function screenOf(v){const s=v.clone().project(camera);return[(s.x+1)/2*innerWid
 function popText(v,txt,sub){const [x,y]=Array.isArray(v)?v:screenOf(v),el=document.createElement('div');el.className='pop';el.style.left=x+'px';el.style.top=y+'px';
   el.textContent=txt;if(sub){const s=document.createElement('small');s.textContent=sub;el.appendChild(s)}document.body.appendChild(el);setTimeout(()=>el.remove(),1000)}
 const ACC=lin('#ffe27a'),HOT=lin('#ff6fd8');
-function removeArrow(A){A.alive=false;A.keys.forEach(k=>grid.delete(k));alive--;updHud();
+// faces: 0..5 = axis*2 + (positive side); count the cells still covered on each
+const faceOf=new Map(),faceLeft=[0,0,0,0,0,0];
+function countFaces(){faceOf.clear();faceLeft.fill(0);for(const [k,c] of board.cells){const a=ax(c.n),f=a*2+(c.n[a]>0?1:0);faceOf.set(k,f);if(grid.has(k))faceLeft[f]++}}
+const sweepMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-4,
+  uniforms:{uP:{value:0},uG:{value:new THREE.Color('#ffc46a').convertSRGBToLinear()}},
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`uniform float uP;uniform vec3 uG;varying vec2 vUv;void main(){
+    float e=min(min(vUv.x,1.-vUv.x),min(vUv.y,1.-vUv.y)),fade=smoothstep(0.,.05,e);
+    float d=(vUv.x+vUv.y)*.5-(uP*1.5-.25),band=exp(-d*d*90.);
+    float rim=exp(-e*e*900.)*(1.-uP)*smoothstep(0.,.15,uP)*1.6;
+    float glow=.22*sin(uP*3.1416);
+    vec3 c=mix(uG,vec3(1.),band*.6)*(band*1.8+glow)*fade+uG*rim;
+    gl_FragColor=vec4(c,1.);}`});
+function faceClear(f){
+  const a=f>>1,sg=f&1?1:-1,b=(a+1)%3,c=(a+2)%3,o=.03,ctr=new V3(),U=new V3(),W=new V3();
+  ctr.setComponent(a,sg*(half[a]+o));U.setComponent(b,BI[b]);W.setComponent(c,BI[c]);
+  const P=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,w])=>ctr.clone().addScaledVector(U,u).addScaledVector(W,w));
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P.flatMap(v=>v.toArray()),3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));g.setIndex(sg>0?[0,1,2,0,2,3]:[0,2,1,0,3,2]);
+  const m=sweepMat.clone(),mesh=new THREE.Mesh(g,m);pivot.add(mesh);
+  tween(1.15,k=>{m.uniforms.uP.value=k},()=>{pivot.remove(mesh);g.dispose();m.dispose()});
+  // sparkles rise off the face and a chime plays
+  for(let j=0;j<36;j++){const v=ctr.clone().addScaledVector(U,Math.random()*2-1).addScaledVector(W,Math.random()*2-1);
+    tween(.01,()=>{wp.copy(v).applyMatrix4(pivot.matrixWorld);emit(wp,j%3?'#ffe27a':'#ffffff',2,1.6,.8,-1.5,.35)},null,.1+j*.02)}
+  [0,4,7,12,16].forEach((sx,j)=>tone(784*2**(sx/12),.3,'triangle',.11,0,j*.07));buzz([15,30,15]);
+  wp.copy(ctr).applyMatrix4(pivot.matrixWorld);popText(wp,'Lado limpo!','+10');store.coins+=10;save();updHud();
+}
+function removeArrow(A){A.alive=false;A.keys.forEach(k=>{grid.delete(k);const f=faceOf.get(k);if(--faceLeft[f]===0&&alive>1)faceClear(f)});alive--;updHud();
   const c=$('#tab');c.classList.remove('bump');void c.offsetWidth;c.classList.add('bump');if(alive===0)win()}
 function tap(A){
   if(!A.alive||A.busy||!A.ready||state!=='play')return;
-  hideToast();A.head.getWorldPosition(wp);
+  hideToast();A.head.getWorldPosition(wp);timerOn=true;
   if(zapMode){zap(A);return}
   const b=blocker(A);
   if(!b){
@@ -595,13 +687,18 @@ function tap(A){
     },()=>dropArrow(A));
     removeArrow(A);
   }else{
-    hearts--;mistakes++;combo=0;updHud();sfx.bump();buzz([30,40,30]);shake=.25;
-    const hs=$('#hearts').children[hearts];if(hs){hs.classList.remove('hit');void hs.offsetWidth;hs.classList.add('hit')}
+    const spot=board.ray(A.hd.p,A.t)[b.k],again=A.hitAt===spot;
+    combo=0;sfx.bump();buzz(again?15:[30,40,30]);
+    if(again)toast('Essa seta já bateu aqui: sem perder vida.',1600);
+    else{hearts--;mistakes++;updHud();shake=.25;A.hitAt=spot;
+      const hs=$('#hearts').children[hearts];if(hs){hs.classList.remove('hit');void hs.offsetWidth;hs.classList.add('hit')}
+      // keep the arrow marked so the player remembers it is stuck
+      A.mat.userData.em.set('#ff0a2a');A.mat.userData.hit=true;A.mat.color.copy(lin('#ff1030'))}
     A.busy=true;const dist=b.k+.42,q=b.q,red=new THREE.Color('#ff2a3d');
     tween(.55,t=>{const s=t<.28?dist*(t/.28)**2:dist*(1-eOutElastic((t-.28)/.72));redraw(A,Math.max(0,s),Math.max(0,s)+A.base.L);
-      A.mat.emissive.copy(red).multiplyScalar(1.1*Math.max(0,1-Math.abs(t-.28)*2))},
-      ()=>{A.busy=false;A.mat.emissive.setRGB(0,0,0);redraw(A,0,A.base.L)});
-    tween(.6,t=>{if(q.alive)q.mat.emissive.copy(red).multiplyScalar(.9*Math.sin(t*Math.PI*3)**2*(1-t))},()=>{if(q.alive)q.mat.emissive.setRGB(0,0,0)},.15);
+      A.mat.emissive.copy(A.mat.userData.em).lerp(red,Math.max(0,1-Math.abs(t-.28)*2))},
+      ()=>{A.busy=false;A.mat.emissive.copy(A.mat.userData.em);redraw(A,0,A.base.L)});
+    tween(.6,t=>{if(q.alive)q.mat.emissive.copy(q.mat.userData.em).lerp(red,.9*Math.sin(t*Math.PI*3)**2*(1-t))},()=>{if(q.alive)q.mat.emissive.copy(q.mat.userData.em)},.15);
     tween(.01,()=>{q.head.getWorldPosition(wp);emit(wp,'#ff8a8a',12,2.5,.35,0,.3)},null,.15);
     if(hearts<=0)fail('Sem vidas!','Quatro setas bateram em outras. Siga cada seta até a borda antes de tocar.');
   }
@@ -644,7 +741,7 @@ function hint(){
   free.sort((a,b)=>face(b)-face(a));
   const A=free[0],g=lin('#ffd84a');
   tween(2.4,t=>{if(!A.alive)return;const a=(Math.sin(t*Math.PI*7)*.5+.5)*(1-t*.6);A.mat.emissive.copy(g).multiplyScalar(a*1.6);A.head.scale.setScalar(1+a*.45)},
-    ()=>{if(A.alive){A.mat.emissive.setRGB(0,0,0);A.head.scale.setScalar(1)}});
+    ()=>{if(A.alive){A.mat.emissive.copy(A.mat.userData.em);A.head.scale.setScalar(1)}});
   tone(880,.2,'sine',.1);tone(1320,.25,'sine',.06,0,.08);
 }
 function addTime(){
@@ -708,7 +805,7 @@ function pick(x,y){ // finger lands on the cube: find the surface cell, then the
   }
   return bestA;
 }
-function press(A){if(pressed&&pressed!==A&&pressed.alive&&!pressed.busy)pressed.mat.emissive.setRGB(0,0,0);pressed=A;if(A&&A.alive&&!A.busy&&A.ready)A.mat.emissive.setRGB(.25,.12,.35)}
+function press(A){if(pressed&&pressed!==A&&pressed.alive&&!pressed.busy)pressed.mat.emissive.copy(pressed.mat.userData.em);pressed=A;if(A&&A.alive&&!A.busy&&A.ready)A.mat.emissive.setRGB(.25,.12,.35)}
 cv.addEventListener('pointerdown',e=>{
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});vel.x=vel.y=0;
@@ -720,7 +817,7 @@ cv.addEventListener('pointermove',e=>{
   const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
   if(state==='pause')return;
   if(ptrs.size===1){if(down){down.m+=Math.abs(dx)+Math.abs(dy);if(down.m<8)return;press(null)}rot(dx,dy);vel.x=dx;vel.y=dy}
-  else if(ptrs.size===2){zoom=clamp(zoom0*pinch0/Math.max(20,pd()),.45,1.6);
+  else if(ptrs.size===2){zoom=clamp(zoom0*pinch0/Math.max(20,pd()),.3,1.6);
     const a=pang();let d=a-ang0;d-=Math.round(d/(2*Math.PI))*2*Math.PI;ang0=a;twist(d)}
 });
 function up(e){
@@ -733,7 +830,7 @@ function up(e){
   down=null;
 }
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-cv.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom*(1+Math.sign(e.deltaY)*.08),.45,1.6)},{passive:false});
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom*(1+Math.sign(e.deltaY)*.08),.3,1.6)},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 addEventListener('resize',fit);
 addEventListener('keydown',e=>{if(e.key==='h')hint();if(e.key==='r')startLevel(lvl)});
@@ -756,6 +853,7 @@ function frame(now){
   camera.position.set(0,radius*.08,baseDist*zoom);camera.lookAt(0,0,0);
   if(shake>0){shake=Math.max(0,shake-dt);const s=shake*.4*psz;camera.position.x+=(Math.random()-.5)*s;camera.position.y+=(Math.random()-.5)*s}
   BU.uT.value=clock;
+  {const pu=.55+.45*Math.sin(clock*5);for(const A of arrows)if(A.alive&&!A.busy&&A.mat.userData.hit&&A!==pressed)A.mat.emissive.copy(A.mat.userData.em).multiplyScalar(pu)}
   stepParticles(dt);render();
 }
 homeInfo();document.body.classList.add('hidden-ui');
