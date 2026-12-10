@@ -269,14 +269,17 @@ const KINDS=[
   ['Torre T',(r,z)=>{const a=z(r(4,6)),b=z(r(4,6)),W=b+2*z(r(4,6)),o=r(0,1)?(W-b)>>1:r(0,W-b);return shT2(W,a+z(r(9,14)),a,b,o,z(r(5,7)))}],
   ['Cruz',(r,z)=>shPlus(z(r(3,8)),z(r(3,8)),z(r(3,8)),z(r(3,8)),z(r(5,6)),z(r(5,7)))],
   ['Escada',(r,z)=>shStair(z(r(9,14)),z(r(3,5)),r(3,4))],
-  ['Ponte',(r,z)=>{const a=z(r(4,5));return shArch(z(r(13,18)),z(r(9,13)),a,z(r(5,7)))}],
+  ['Ponte',(r,z)=>{const a=z(r(4,5)),d=z(r(5,7));return shArch(2*a+gap(r,z,d),z(r(10,13)),a,d)}],
   ['Pirâmide',(r,z)=>shPyr(z(r(2,3)),z(r(2,4)),3)],
   ['Três braços',(r,z)=>shTri2(z(r(11,18)),z(r(11,18)),z(r(11,18)),z(r(5,6)))],
   ['Estrela 3D',(r,z)=>shJack2([0,0,0,0,0,0].map(()=>z(r(3,7))),z(r(5,6)))],
   ['Zigue-zague',(r,z)=>shZ(z(r(8,11)),z(r(13,17)),z(r(4,5)),z(r(5,6)))],
-  ['Copo',(r,z)=>shU(z(r(13,17)),z(r(11,15)),z(r(4,5)),z(r(5,7)))],
-  ['Letra H',(r,z)=>{const a=z(r(4,5)),H=z(r(12,16)),b=z(r(4,5));return shH(a*2+z(r(5,8)),H,a,b,r(a,H-a-b),z(r(5,7)))}],
-  ['Gancho',(r,z)=>{const a=z(r(4,5)),H=z(r(13,17));return shHook(z(r(11,15)),H,Math.max(2*a,H-z(r(5,8))),a,z(r(5,7)))}]];
+  ['Copo',(r,z)=>{const a=z(r(4,5)),d=z(r(5,7));return shU(2*a+gap(r,z,d),z(r(11,15)),a,d)}],
+  ['Letra H',(r,z)=>{const a=z(r(4,5)),H=z(r(13,16)),b=z(r(4,5)),d=z(r(5,7));return shH(2*a+gap(r,z,d),H,a,b,r(a,H-a-b),d)}],
+  ['Gancho',(r,z)=>{const a=z(r(4,5)),H=z(r(13,17)),d=z(r(5,7));return shHook(2*a+gap(r,z,d),H,Math.max(2*a,H-z(r(5,8))),a,d)}]];
+// the opening between two facing walls (cup, hook, bridge, H): never narrower than the shape is thick, so the camera
+// can look in at a fair angle and the arrows on the inner walls stay easy to tap
+function gap(r,z,d){return Math.max(z(r(7,10)),Math.ceil(d*1.15))}
 const LVKIND=['Cubo','L gigante','Ponte','Cubo','Escada','Torre T','Pirâmide','Cruz','Três braços','Zigue-zague','Estrela 3D','Cubo'];
 // deck b: a shuffle of all kinds whose first few differ from the last few of deck b-1
 const decks=[];
