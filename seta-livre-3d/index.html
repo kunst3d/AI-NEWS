@@ -82,6 +82,8 @@ html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Bal
 .top,.hud,.boost{transition:opacity .4s}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 140px);transform:translate(-50%,20px);width:max-content;max-width:calc(100% - 32px);padding:8px 18px;border-radius:18px;background:rgba(50,30,140,.7);border:2px solid rgba(255,255,255,.5);box-shadow:0 0 18px rgba(200,140,255,.7);text-align:center;font-size:17px;opacity:0;transition:.35s;pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+#gen{bottom:auto;top:46%}#gen i{display:inline-block;animation:gdot 1s infinite}#gen i:nth-child(2){animation-delay:.15s}#gen i:nth-child(3){animation-delay:.3s}
+@keyframes gdot{0%,100%{opacity:.25}50%{opacity:1}}
 .pop{position:fixed;font-size:26px;pointer-events:none;animation:pop .95s forwards;white-space:nowrap;text-shadow:0 2px 0 #6a2bb0,0 0 12px rgba(255,120,240,.9)}
 .pop small{display:block;font-size:17px;text-align:center;color:#fff3a0}
 @keyframes pop{0%{transform:translate(-50%,-50%) scale(.4);opacity:0}20%{transform:translate(-50%,-95%) scale(1.15);opacity:1}100%{transform:translate(-50%,-190%) scale(1);opacity:0}}
@@ -179,6 +181,7 @@ html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Bal
 </div>
 
 <div class="toast t" id="toast"></div>
+<div class="toast t" id="gen">Gerando nível<i>.</i><i>.</i><i>.</i></div>
 
 <div id="home">
   <div class="logo"><h1>Seta<br>Livre 3D</h1><span>Desenrole o cubo, seta por seta</span></div>
@@ -248,8 +251,8 @@ const LV=[
   ['Escada',shStair(9,3,4),12,1],['Torre T',shT(13,5,6),13,2],['Pirâmide',shPyr(3,3,3),14,2],['Cruz',shX(14,6,6),14,2],
   ['Três braços',shTri(13,5),15,2],
   // super hard: fine grids covered by long arrows
-  ['Zigue-zague',shZ(14,21,7,7),22,3],['Estrela 3D',shJack(22,8),24,3],['Labirinto neon',shBox(23,23,23),26,3]];
-// procedural shapes, all super hard: F scales each axis 1.32-1.44x
+  ['Zigue-zague',shZ(16,24,8,8),24,3],['Estrela 3D',shJack(25,9),26,3],['Labirinto neon',shBox(25,25,25),28,3]];
+// procedural shapes, all super hard: F scales each axis 1.48-1.6x
 const SHAPES=[
   (r,z)=>['Cubo',(n=>shBox(n,n,n))(z(r(14,17)))],(r,z)=>['Prisma',shBox(z(r(14,18)),z(r(11,15)),z(r(12,16)))],(r,z)=>['L gigante',shL(z(r(15,18)),z(r(5,7)),z(r(5,7)))],
   (r,z)=>{const a=z(r(5,6));return['Torre T',shT(a+2*z(5),a,z(r(5,7)))]},(r,z)=>{const a=z(r(5,6));return['Cruz',shX(a+2*z(5),a,z(r(5,7)))]},
@@ -258,7 +261,7 @@ const SHAPES=[
   (r,z)=>['Copo',shU(z(r(14,17)),z(r(12,14)),z(r(4,5)),z(r(5,7)))]];
 function spec(i){
   if(i<LV.length)return LV[i];
-  const R=rng(i*977+13),ri=(a,b)=>a+Math.floor(R()*(b-a+1)),F=1.32+R()*.12,z=x=>Math.max(3,Math.round(x*F));
+  const R=rng(i*977+13),ri=(a,b)=>a+Math.floor(R()*(b-a+1)),F=1.48+R()*.12,z=x=>Math.max(3,Math.round(x*F));
   const [name,shape]=SHAPES[(i-LV.length+ri(0,SHAPES.length-1))%SHAPES.length](ri,z);
   return[name,shape,26+ri(0,4),3];
 }
@@ -297,7 +300,7 @@ function makeBoard(boxes){
    first placed in reverse order of removal, then every hole is filled by growing a neighbour,
    starting a new arrow, or splitting a neighbour in two, each time checking the rule. */
 const MINL=3;
-const GEN0={lm:3,mx:8,mb:8,it:8},GENH={lm:6,mx:80,mb:1e9,it:60,ab:30,dag:1}; // super hard: long arrows, short ones dissolved, joins checked exactly
+const GEN0={lm:3,mx:8,mb:8,it:8},GENH={lm:8,mx:100,mb:1e9,it:60,ab:45,dag:1,df:2,ls:6000,tl:22}; // super hard: long arrows, short ones dissolved, joins checked exactly; local search (ls steps) toward about one arrow per tl cells; at most df arrows free at the start where it can be done
 function generate(B,Lmax,R,d=0){const hard=d===3;
   const G=hard?GENH:GEN0;Lmax=Math.round(Lmax*G.lm); // long, winding arrows are the heart of the puzzle
   const keys=[...B.cells.keys()],occ=new Map(),lanes=new Map(),arrows=[],maxL=Lmax+G.mx;
@@ -468,6 +471,101 @@ function generate(B,Lmax,R,d=0){const hard=d===3;
           const lo=hiLane(bk.concat(A.cells.map(c=>K(c.p))),B),hi=loOcc(A.lane);if(!(lo<hi))continue;A.key=pickKey(lo,hi)}
           dropLane(B);arrows.splice(arrows.indexOf(B),1);A.cells=(end?B.cells:B.cells.slice().reverse()).concat(A.cells);bk.forEach(k=>occ.set(k,A));ch=done=true;break}
         if(done)break}}}
+  // 5. super hard: hardly any arrow may start free. A free arrow (head on an edge, pointing out) is turned around, or joined
+  //    in front of a neighbour's tail so it takes that neighbour's lane; each change is kept only if the board stays solvable
+  //    (the "must leave before" links between arrows still form no loop)
+  if(G.df){
+    const solvable=()=>{const o=occ;
+      const deg=new Map(),out=new Map();for(const a of arrows){deg.set(a,0);out.set(a,[])}
+      for(const Y of arrows){const s=new Set();for(const k of Y.lane){const X=o.get(k);if(X&&X!==Y&&!s.has(X)){s.add(X);out.get(X).push(Y);deg.set(Y,deg.get(Y)+1)}}}
+      const q=arrows.filter(a=>!deg.get(a));let n=0;while(q.length){const X=q.pop();n++;for(const Y of out.get(X)){const v=deg.get(Y)-1;deg.set(Y,v);if(!v)q.push(Y)}}
+      return n===arrows.length};
+    const setLane=a=>{a.lane=B.ray(hk(a).p,a.t)||[]};arrows.forEach(setLane);
+    const own=a=>new Set(a.cells.map(c=>K(c.p))),freeN=()=>arrows.filter(a=>!a.lane.length).length,goal=G.df;
+    const setOcc=a=>{for(const c of a.cells)occ.set(K(c.p),a)};
+    // 6. local search: thousands of small changes, each kept only if the board stays solvable. A tail cell passes to the
+    //    neighbouring arrow (borders wander), and two arrows whose ends meet are joined into one long arrow
+    {const tgt=Math.ceil(B.cells.size/G.tl),cap=G.tl*3; // about as many arrows as before on a denser board: joins stop at the target count
+      for(let it=0;it<G.ls;it++){
+        const A=arrows[Math.floor(R()*arrows.length)],tl=A.cells[0],dd=B_dirs(tl),q=K(B_step(tl,dd[Math.floor(R()*dd.length)]).p),Y=occ.get(q);
+        if(!Y||Y===A)continue;const m=Y.cells.length,iq=K(Y.cells[0].p)===q?0:K(hk(Y).p)===q?m-1:-1,n=A.cells.length;
+        if(iq<0){ // steal: A's tail touches the middle of Y, so A takes Y's back part up to that cell (Y keeps its head)
+          const i=Y.cells.findIndex(z=>K(z.p)===q),pre=Y.cells.slice(0,i+1),post=Y.cells.slice(i+1);
+          if(post.length<MINL||n+pre.length>cap)continue;const kp=new Set(pre.map(z=>K(z.p)));if(A.lane.some(k=>kp.has(k)))continue;
+          const oA=A.cells,oY=Y.cells;A.cells=pre.concat(oA);Y.cells=post;setOcc(A);
+          if(!solvable()){A.cells=oA;Y.cells=oY;setOcc(Y)}continue}
+        if(arrows.length>tgt&&n+m<=cap){ // join: Y in front of A (A keeps its head), Y's head first or tail first
+          const ks=own(Y);
+          if(!A.lane.some(k=>ks.has(k))){const oA=A.cells,iY=arrows.indexOf(Y);
+            A.cells=(iq===m-1?Y.cells:Y.cells.slice().reverse()).concat(oA);arrows.splice(iY,1);setOcc(A);
+            if(solvable())continue;
+            A.cells=oA;arrows.splice(iY,0,Y);setOcc(Y);continue}
+          // or A in front of Y when they meet tail to tail (Y keeps its head)
+          if(iq===0){const ka=own(A);if(!Y.lane.some(k=>ka.has(k))){const oY=Y.cells,iA=arrows.indexOf(A);
+            Y.cells=A.cells.slice().reverse().concat(oY);arrows.splice(iA,1);setOcc(Y);
+            if(solvable())continue;
+            Y.cells=oY;arrows.splice(iA,0,A);setOcc(A);continue}}}
+        // trade: A's tail cell moves onto Y's tail
+        if(iq===0&&n>MINL&&m<cap&&!Y.lane.includes(K(tl.p))){A.cells=A.cells.slice(1);Y.cells=[tl].concat(Y.cells);occ.set(K(tl.p),Y);
+          if(!solvable()){Y.cells=Y.cells.slice(1);A.cells=[tl].concat(A.cells);occ.set(K(tl.p),A)}}
+      }}
+    for(let pass=0;pass<8&&freeN()>goal;pass++)
+      for(const X of shuffle(arrows.filter(a=>!a.lane.length),R)){if(freeN()<=goal)break;if(!arrows.includes(X))continue;
+        const c=X.cells,n=c.length;let done=false;
+        // pushed on over the edge: its head takes the next cell on the neighbouring face, so it now runs across that face;
+        // the arrow that held the cell gives it up (shortened at either end, or split in two)
+        {const h=c[n-1],st=B_step(h,X.t),q=K(st.p),Y=occ.get(q);
+          if(Y&&Y!==X&&arrows.includes(Y)&&n<maxL){const i=Y.cells.findIndex(z=>K(z.p)===q),m=Y.cells.length,pre=Y.cells.slice(0,i),post=Y.cells.slice(i+1);
+            const ok=l=>l===0||l>=MINL,ln=B.ray(st.p,st.t),ks=own(X);
+            if(ok(pre.length)&&ok(post.length)&&ln&&ln.length&&!ln.some(k=>ks.has(k)||k===q)){
+              const t1=pre.length?dirFrom(pre[pre.length-2]||pre[pre.length-1],pre[pre.length-1]):null;
+              if(!pre.length||t1){
+                const sv=[X.cells,X.t,X.lane,Y.cells,Y.t,Y.lane],iY=arrows.indexOf(Y);let Y1=null;
+                X.cells=c.concat([{p:st.p,n:st.n}]);X.t=st.t;setLane(X);
+                if(post.length){Y.cells=post;if(pre.length){Y1={cells:pre,t:t1,key:Y.key};setLane(Y1);arrows.push(Y1)}}
+                else{Y.cells=pre;Y.t=t1;setLane(Y)}
+                occ.set(q,X);if(Y1)pre.forEach(z=>occ.set(K(z.p),Y1));
+                if(solvable()&&!(Y1&&!Y1.lane.length)&&!(!post.length&&!Y.lane.length))done=true;
+                else{if(Y1)arrows.splice(arrows.indexOf(Y1),1);[X.cells,X.t,X.lane,Y.cells,Y.t,Y.lane]=sv;occ.set(q,Y);pre.forEach(z=>occ.set(K(z.p),Y))}}}}}
+        // turned around: the old tail becomes the head
+        const t2=n>1&&dirFrom(c[1],c[0]);
+        if(t2){const ln=B.ray(c[0].p,t2),ks=own(X);
+          if(ln&&ln.length&&!ln.some(k=>ks.has(k))){const o0=X.cells,ot=X.t,ol=X.lane;X.cells=c.slice().reverse();X.t=t2;setLane(X);
+            if(solvable())done=true;else{X.cells=o0;X.t=ot;X.lane=ol}}}
+        // joined in front of a neighbour's tail (by its head, or by its tail reversed)
+        for(const end of[1,0]){if(done)break;const e=end?hk(X):c[0];
+          for(const d of shuffle(B_dirs(e),R)){const nk=K(B_step(e,d).p),A=occ.get(nk);
+            if(!A||A===X||!arrows.includes(A)||!A.lane.length||K(A.cells[0].p)!==nk||A.cells.length+n>maxL)continue;
+            const ks=own(X);if(A.lane.some(k=>ks.has(k)))continue;
+            const oA=A.cells;A.cells=(end?c:c.slice().reverse()).concat(oA);const iX=arrows.indexOf(X);arrows.splice(iX,1);
+            setOcc(A);if(solvable()){done=true;break}
+            A.cells=oA;arrows.splice(iX,0,X);setOcc(X)}}
+        // joined into the middle of a neighbour Y: X plus Y's front part keep Y's head; Y's back part becomes its own arrow,
+        // headed into the cell it was cut from (so it waits)
+        for(const end of[1,0]){if(done)break;const e=end?hk(X):c[0],xs=end?c:c.slice().reverse();
+          for(const d of shuffle(B_dirs(e),R)){const q=K(B_step(e,d).p),Y=occ.get(q);if(!Y||Y===X||!arrows.includes(Y)||!Y.lane.length)continue;
+            const i=Y.cells.findIndex(z=>K(z.p)===q),pre=Y.cells.slice(0,i),post=Y.cells.slice(i);
+            if(pre.length<MINL||n+post.length>maxL)continue;const ks=own(X);if(Y.lane.some(k=>ks.has(k)))continue;
+            const tP=dirFrom(pre[pre.length-2],pre[pre.length-1]);if(!tP)continue;const P={cells:pre,t:tP,key:Y.key};setLane(P);
+            const kp=new Set(pre.map(z=>K(z.p)));if(!P.lane.length||P.lane.some(k=>kp.has(k)))continue;
+            const oY=Y.cells,iX=arrows.indexOf(X);Y.cells=xs.concat(post);arrows.splice(iX,1);arrows.push(P);setOcc(Y);setOcc(P);
+            if(solvable()){done=true;break}
+            arrows.pop();arrows.splice(iX,0,X);Y.cells=oY;setOcc(Y);setOcc(X)}}
+        // its head cell is handed to a neighbour (a tail grows into it, or a head moves onto it), so it ends one cell earlier
+        if(!done&&n>MINL){const h=c[n-1],hk2=K(h.p),t3=dirFrom(c[n-3]||c[n-2],c[n-2]);
+          const ln3=t3&&B.ray(c[n-2].p,t3),ks=own(X);ks.delete(hk2);
+          if(ln3&&ln3.length&&!ln3.some(k=>ks.has(k))){
+            const cand=[];for(const d of B_dirs(h)){const q=K(B_step(h,d).p),A=occ.get(q);if(A&&A!==X&&arrows.includes(A)&&A.lane.length&&A.cells.length<maxL)cand.push([A,q])}
+            for(const [A,q] of shuffle(cand,R)){
+              const oX=X.cells,oT=X.t,oL=X.lane,oA=A.cells,oAt=A.lane;let mode=-1;
+              if(K(A.cells[0].p)===q&&!A.lane.includes(hk2)){A.cells=[h].concat(oA);mode=0}
+              else if(A.lane[0]===hk2){A.cells=oA.concat([h]);setLane(A);if(!A.lane.length||A.lane.some(k=>k===q))mode=-2;else mode=1}
+              if(mode<0){A.cells=oA;A.lane=oAt;continue}
+              X.cells=c.slice(0,n-1);X.t=t3;setLane(X);
+              occ.set(hk2,A);if(solvable()){done=true;break}
+              X.cells=oX;X.t=oT;X.lane=oL;A.cells=oA;A.lane=oAt;occ.set(hk2,X)}}}
+      }
+  }
   arrows.sort((a,b)=>b.key-a.key);
   return{arrows:arrows.map(a=>({cells:a.cells,t:a.t})),fill:occ.size/B.cells.size};
 }
@@ -479,7 +577,7 @@ function freeScore(B,arr){
   const isF=j=>lane[j].every(k=>!occ.has(k));let f0=-1,sum=0,n=0;
   while(left.size){const fr=[];for(const j of left)if(isF(j))fr.push(j);if(!fr.length)break;if(f0<0)f0=fr.length;sum+=fr.length;n++;
     const j=fr[(n*7919)%fr.length];left.delete(j);arr[j].cells.forEach(c=>occ.delete(K(c.p)))}
-  return (f0+sum/n)/arr.length}
+  return (2*f0+sum/n)/arr.length} // the arrows free at the start weigh double: that is what makes a board feel hard
 
 // body mesh for a shape: surface nets on the distance field of the rounded boxes, vertices pulled onto the exact surface
 function bevel(S){return clamp(.1+Math.max(...S)*.025,.17,.3)}
@@ -845,8 +943,8 @@ function clearLevel(){
 const pre=new Map();let worker=null,wantI=-1;
 try{const src=$('#core').textContent+'\nonmessage=e=>{const i=e.data,[,shape]=spec(i),g=genLevel(i),b=bodyData(shape);postMessage({i,g,b},[b.pos.buffer,b.nor.buffer,b.fx.buffer,b.idx.buffer])}';
   worker=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
-  worker.onmessage=e=>{const {i,g,b}=e.data;if(i===wantI&&!pre.has(i))pre.set(i,{g,b});wantI=-1};
-  worker.onerror=()=>{worker=null}}catch(e){worker=null}
+  worker.onmessage=e=>{const {i,g,b}=e.data;if(i===wantI&&!pre.has(i))pre.set(i,{g,b});wantI=-1;if(i===pendLv)loadLevel(i)};
+  worker.onerror=()=>{worker=null;if(pendLv>=0)loadLevel(pendLv)}}catch(e){worker=null}
 function prefetch(i){if(!worker||pre.has(i)||wantI===i)return;wantI=i;worker.postMessage(i)}
 /* a level in progress is kept between visits: the board once, and a small state (arrows gone, clock, lives) as it changes */
 const RUNK='setalivre3d_run',RUNBK='setalivre3d_runb';let RUNB=null;
@@ -859,7 +957,11 @@ function saveRun(){
 function clearRun(){RUNB=null;try{localStorage.removeItem(RUNK);localStorage.removeItem(RUNBK)}catch(e){}}
 function loadRun(){try{const s=JSON.parse(localStorage.getItem(RUNK)||'null'),b=JSON.parse(localStorage.getItem(RUNBK)||'null');
   if(s&&b&&s.id===b.id&&s.lv===b.lv&&Array.isArray(b.arr))return{...s,arr:b.arr}}catch(e){}return null}
+// a level that is not built yet is built by the background worker while a small notice shows: the screen never freezes
+let pendLv=-1;
 function loadLevel(i,run=null){
+  if(!run&&!pre.has(i)&&worker&&!window.__syncGen){clearLevel();lvl=i;timerOn=false;pendLv=i;$('#gen').classList.add('on');prefetch(i);return}
+  pendLv=-1;$('#gen').classList.remove('on');
   clearLevel();lvl=i;setZap(false);RUNB=null;
   const [name,shape,Lmax,d]=spec(i);
   board=makeBoard(shape);S=board.S;half=S.map(v=>v/2);radius=Math.hypot(...S)/2;
@@ -1175,16 +1277,21 @@ function boxHit(x,y){ // first hit of the screen ray with the (sharp) boxes, in 
       let u=(lo-o[a])/d[a],v=(hi-o[a])/d[a];if(u>v)[u,v]=[v,u];if(u>t0){t0=u;ea=a}if(v<t1)t1=v}
     if(t0<=t1&&t0>0&&t0<bt){bt=t0;fa=ea}}
   return fa<0?null:{o,d,bt,fa}}
-function pick(x,y){ // finger lands on the shape: find the surface cell, then the nearest arrow
-  if(!body)return null;const H=boxHit(x,y);if(!H)return null;const {o,d,bt,fa}=H;
-  const bp=o.map((v,a)=>v+d[a]*bt+half[a]),oa=[0,1,2].filter(a=>a!==fa);
-  let bestA=null,bd=.95;
-  for(let du=-1;du<=1;du++)for(let dv=-1;dv<=1;dv++){
-    const p=[0,0,0];p[fa]=Math.round(bp[fa]);p[oa[0]]=Math.floor(bp[oa[0]])+du+.5;p[oa[1]]=Math.floor(bp[oa[1]])+dv+.5;
-    const A=grid.get(K(p));if(!A)continue;const dd=Math.hypot(p[oa[0]]-bp[oa[0]],p[oa[1]]-bp[oa[1]]);
-    if(dd<bd){bd=dd;bestA=A}
-  }
-  return bestA;
+// finger lands on the shape: every arrow cell near the touched point competes, on all faces around it.
+// A cell seen too edge-on cannot be taken (no taps by mistake on a face seen from the side), and between cells
+// about as close to the finger, the one on the face turned more toward the camera wins
+const PICK_MIN=.3; // cosine of the steepest view still accepted, about 72°
+function pick(x,y){
+  if(!body)return null;const H=boxHit(x,y);if(!H)return null;const {o,d,bt}=H;
+  const hp=[0,1,2].map(a=>o[a]+d[a]*bt);let best=null,bs=1e9;
+  for(const [k,A] of grid){const c=board.cells.get(k);if(!c)continue;
+    const P=[c.p[0]-half[0],c.p[1]-half[1],c.p[2]-half[2]];
+    if(Math.abs(P[0]-hp[0])>1.6||Math.abs(P[1]-hp[1])>1.6||Math.abs(P[2]-hp[2])>1.6)continue;
+    const v=[P[0]-o[0],P[1]-o[1],P[2]-o[2]],along=v[0]*d[0]+v[1]*d[1]+v[2]*d[2];if(along>bt+1.2)continue; // behind the touched surface
+    const lv=Math.hypot(...v),f=-(c.n[0]*v[0]+c.n[1]*v[1]+c.n[2]*v[2])/lv;if(f<PICK_MIN)continue;     // facing the camera enough
+    const off=Math.hypot(v[0]-along*d[0],v[1]-along*d[1],v[2]-along*d[2])/Math.max(.3,along/bt);       // distance from the finger, across the view
+    if(off>.8)continue;const sc=off+(1-f)*.55;if(sc<bs){bs=sc;best=A}}
+  return best;
 }
 function press(A){const o=pressed;if(o&&o!==A&&o.alive&&!o.busy)o.mat.emissive.copy(o.mat.userData.em);pressed=A;if(o&&o!==A)setB(o,true);if(A&&A.alive&&!A.busy&&A.ready){setB(A,false);A.mat.emissive.setRGB(.25,.12,.35)}}
 cv.addEventListener('pointerdown',e=>{
