@@ -264,10 +264,15 @@ const LV=[
 // and the kinds are dealt like a shuffled deck, so the same kind never comes back within the next several levels
 const KINDS=[
   ['Cubo',(r,z)=>(n=>shBox(n,n,n))(z(r(14,17)))],
-  ['Prisma',(r,z)=>shBox(z(r(14,19)),z(r(9,15)),z(r(10,16)))],
-  ['L gigante',(r,z)=>shL2(z(r(12,20)),z(r(12,20)),z(r(5,7)),z(r(5,7)))],
-  ['Torre T',(r,z)=>{const a=z(r(4,6)),b=z(r(4,6)),W=b+2*z(r(4,6)),o=r(0,1)?(W-b)>>1:r(0,W-b);return shT2(W,a+z(r(9,14)),a,b,o,z(r(5,7)))}],
-  ['Cruz',(r,z)=>shPlus(z(r(3,8)),z(r(3,8)),z(r(3,8)),z(r(3,8)),z(r(5,6)),z(r(5,7)))],
+  ['Prisma',(r,z)=>shBox(z(r(14,19)),z(r(9,15)),z(r(10,16))),'Prisma'],
+  // the same families with a block pushed out of part of the front face, and sometimes another out of the back
+  ['Bloco em relevo',(r,z)=>relief(shBox(z(r(13,17)),z(r(10,14)),z(r(6,9))),r,z),'Prisma'],
+  ['T em relevo',(r,z)=>{const a=z(r(4,6)),b=z(r(5,6)),W=b+2*z(r(4,6)),o=r(0,1)?(W-b)>>1:r(0,W-b);return relief(shT2(W,a+z(r(9,13)),a,b,o,z(r(4,6))),r,z)},'T'],
+  ['L em relevo',(r,z)=>relief(shL2(z(r(12,18)),z(r(12,18)),z(r(5,7)),z(r(4,6))),r,z),'L'],
+  ['Cruz em relevo',(r,z)=>relief(shPlus(z(r(3,7)),z(r(3,7)),z(r(3,7)),z(r(3,7)),z(r(5,6)),z(r(4,6))),r,z),'Cruz'],
+  ['L gigante',(r,z)=>shL2(z(r(12,20)),z(r(12,20)),z(r(5,7)),z(r(5,7))),'L'],
+  ['Torre T',(r,z)=>{const a=z(r(4,6)),b=z(r(4,6)),W=b+2*z(r(4,6)),o=r(0,1)?(W-b)>>1:r(0,W-b);return shT2(W,a+z(r(9,14)),a,b,o,z(r(5,7)))},'T'],
+  ['Cruz',(r,z)=>shPlus(z(r(3,8)),z(r(3,8)),z(r(3,8)),z(r(3,8)),z(r(5,6)),z(r(5,7))),'Cruz'],
   ['Escada',(r,z)=>shStair(z(r(9,14)),z(r(3,5)),r(3,4))],
   ['Ponte',(r,z)=>{const a=z(r(4,5)),d=z(r(5,7));return shArch(2*a+gap(r,z,d),z(r(10,13)),a,d)}],
   ['Pirâmide',(r,z)=>shPyr(z(r(2,3)),z(r(2,4)),3)],
@@ -281,12 +286,28 @@ const KINDS=[
 // can look in at a fair angle and the arrows on the inner walls stay easy to tap
 function gap(r,z,d){return Math.max(z(r(7,10)),Math.ceil(d*1.15))}
 const LVKIND=['Cubo','L gigante','Ponte','Cubo','Escada','Torre T','Pirâmide','Cruz','Três braços','Zigue-zague','Estrela 3D','Cubo'];
-// deck b: a shuffle of all kinds whose first few differ from the last few of deck b-1
-const decks=[];
+// a block pushed out of part of the front face (and half the time another out of the back): one per side, so two
+// blocks never stand side by side with a narrow slot between them
+function relief(base,r,z){
+  const D=Math.max(...base.map(b=>b[5])),out=base.map(b=>b.slice());let shift=0;
+  for(const back of [false,true]){if(back&&r(0,1))continue;
+    const B=base[r(0,base.length-1)],bw=B[3]-B[0],bh=B[4]-B[1];
+    const w=Math.min(bw,z(r(4,8))),h=Math.min(bh,z(r(4,8))),e=z(r(3,5));
+    const place=(lo,span,len)=>{let p=r(0,span-len);if(p<3)p=0;if(span-len-p<3)p=span-len;return lo+p}; // flush with a side, or clear of it
+    const x0=place(B[0],bw,w),y0=place(B[1],bh,h);
+    if(back){shift=e;out.push([x0,y0,-e,x0+w,y0+h,0])}else out.push([x0,y0,D,x0+w,y0+h,D+e])}
+  return out.map(b=>[b[0],b[1],b[2]+shift,b[3],b[4],b[5]+shift])}
+// deck b: a shuffle of all kinds. Kinds of one family (a T and a T with a block) count as the same: the first few of a
+// deck differ from the last few of the deck before, and inside a deck the same family comes back only after 4 others
+const decks=[],fam=k=>KINDS[k][2]||KINDS[k][0];
 function deck(b){
   while(decks.length<=b){const n=decks.length,prev=n?decks[n-1]:[...KINDS.keys()].filter(k=>KINDS[k][0]===LVKIND[LVKIND.length-1]),R=rng(n*7919+5);
-    let o;for(let t=0;t<50;t++){o=shuffle([...KINDS.keys()],R);const tail=prev.slice(-5);if(!o.slice(0,5).some(k=>tail.includes(k)))break}
-    decks.push(o)}
+    const tail=prev.slice(-5).map(fam);let best=null,bv=1e9;
+    for(let t=0;t<400&&bv;t++){const o=shuffle([...KINDS.keys()],R),f=o.map(fam);let v=0;
+      for(let k=0;k<5;k++)if(tail.slice(k).includes(f[k]))v++;
+      for(let k=0;k<f.length;k++)for(let q=Math.max(0,k-4);q<k;q++)if(f[q]===f[k])v++;
+      if(v<bv){bv=v;best=o}}
+    decks.push(best)}
   return decks[b]}
 function spec(i){
   if(i<LV.length)return LV[i];
