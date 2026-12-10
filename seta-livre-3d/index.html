@@ -910,9 +910,14 @@ vec3 layer(vec2 p,float lay,vec3 under){
   if(lay>.5)rc=mix(rc,vec3(.95,.6,1.),.6);
   float edge=exp(-e/(1.3*px));
   // on dialogs the white parts of the light are held back (they washed the panes out) but the coloured rim light stays full
-  float lk=lay>1.5?.55:1.,ck=lay>1.5?1.6:1.;
-  c+=rc*(sl*sl*.3+edge*.55)*ck+sp*ex.z*lk;
-  c=mix(c,lay>1.5?mix(rc,vec3(1.),.35):vec3(1.),pow(1.-n.z,3.)*.22*(lay>1.5?.8:1.));
+  if(lay>1.5){
+    // dialogs: the rim is tinted (blended in, not added) with saturated cyan and magenta, so it reads as colour, not as a white glare
+    vec3 rs=mix(vec3(.18,.82,1.),vec3(1.,.28,.82),smoothstep(-.8,.8,g.x-g.y*.6));
+    c=mix(c,rs,clamp(sl*sl*.5+edge*.3,0.,.62));
+    c+=rs*sl*sl*sl*.12+sp*ex.z*.4;
+  }else{
+    c+=rc*(sl*sl*.3+edge*.55)+sp*ex.z;
+    c=mix(c,vec3(1.),pow(1.-n.z,3.)*.22);}
   float cov=clamp(.5-d/px,0.,1.)*clamp(al,0.,1.);
   return mix(mix(under,outC,clamp(al,0.,1.)),c,cov);}
 void main(){
