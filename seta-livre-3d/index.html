@@ -539,7 +539,7 @@ function proj(q){ // centre a point and lay it on the nearest rounded box (free 
   for(const B of PB){cl.set(clamp(v.x,B.c[0]-B.I[0],B.c[0]+B.I[0]),clamp(v.y,B.c[1]-B.I[1],B.c[1]+B.I[1]),clamp(v.z,B.c[2]-B.I[2],B.c[2]+B.I[2]));
     const dd=cl.distanceToSquared(v);if(dd<bd){bd=dd;c.copy(cl)}}
   const d=v.clone().sub(c),l=d.length();
-  if(l<1e-6)return{p:v,n:new V3(...q.n)};d.divideScalar(l);return{p:c.addScaledVector(d,BR+(l-BR)*1.6),n:d}; // over an edge the line keeps most of the sharp corner's height instead of hugging the bevel
+  if(l<1e-6)return{p:v,n:new V3(...q.n)};d.divideScalar(l);return{p:c.addScaledVector(d,BR+Math.min(l-BR,.12)*.35),n:d}; // over an edge the line keeps most of the sharp corner's height instead of hugging the bevel
 }
 function toPath(list){
   const pr=list.map(proj),p=pr.map(q=>q.p),n=pr.map(q=>q.n),s=[0];
@@ -572,12 +572,13 @@ function ribbon(pts){
   const e=rings[rings.length-1];
   return{g,segs:rings.length-1,end:{p:e.p,T:e.T,B:e.B,N:e.N}};
 }
-function makeHead(g){const s=new THREE.Shape(),w=.23*g,b=-.03*g,h=.4*Math.min(g,1.12);s.moveTo(-w,b);s.lineTo(w,b);s.lineTo(0,h);s.closePath();
+let HL=.4;
+function makeHead(g){const s=new THREE.Shape(),w=.23*g,b=-.03*g,h=.4*Math.min(g,1.12);HL=h;s.moveTo(-w,b);s.lineTo(w,b);s.lineTo(0,h);s.closePath();
   return new THREE.ExtrudeGeometry(s,{depth:.036*g,bevelEnabled:true,bevelThickness:.014*g,bevelSize:.016*g,bevelSegments:2})}
 let headGeo=makeHead(1);
 const INK='#24084a';
 const m4=new THREE.Matrix4();
-function placeHead(A,e){A.head.position.copy(e.p).addScaledVector(e.N,LIFT);A.head.quaternion.setFromRotationMatrix(m4.makeBasis(e.B,e.T,e.N))}
+function placeHead(A,e,bk=0){A.head.position.copy(e.p).addScaledVector(e.N,LIFT).addScaledVector(e.T,-bk);A.head.quaternion.setFromRotationMatrix(m4.makeBasis(e.B,e.T,e.N))}
 
 /* ---------- particles ---------- */
 const PN=1000,pg=new THREE.BufferGeometry();
@@ -642,12 +643,13 @@ function buildArrow(a,i){
   const rb=ribbon(fil.map(proj));
   const mesh=new THREE.Mesh(rb.g,mat),head=new THREE.Mesh(headGeo,mat);
   const A={i,cells:a.cells,t:a.t,keys:a.cells.map(c=>K(c.p)),hd,base,ext:toPath(ext),mat,mesh,head,segs:rb.segs,alive:true,busy:false,ready:false};
-  placeHead(A,rb.end);pivot.add(mesh,head);return A;
+  // a head right at an edge is pulled back so its flat tip does not poke out over the rounded border
+  A.hb=lane.length?0:Math.max(0,HL-(.5-BR)+.03);placeHead(A,rb.end,A.hb);pivot.add(mesh,head);return A;
 }
 function redraw(A,a,b){
   const rb=ribbon(windowPts(A.ext,a,b));A.mesh.geometry.dispose();
   if(!rb){A.mesh.visible=A.head.visible=false;return}
-  A.mesh.geometry=rb.g;placeHead(A,rb.end);
+  A.mesh.geometry=rb.g;placeHead(A,rb.end,A.hb*Math.max(0,1-a/.3));
 }
 function dropArrow(A){pivot.remove(A.mesh,A.head);A.mesh.geometry.dispose();A.mat.dispose()}
 function clearLevel(){
