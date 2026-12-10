@@ -240,9 +240,9 @@ const LV=[
   ['Aquecimento',shBox(6,6,6),8,0],['Letra L',shL(10,5,5),10,0],['Ponte',shArch(12,9,4,5),11,1],['Cubo',shBox(9,9,9),12,1],
   ['Escada',shStair(9,3,4),12,1],['Torre T',shT(13,5,6),13,2],['Pirâmide',shPyr(3,3,3),14,2],['Cruz',shX(14,6,6),14,2],
   ['Três braços',shTri(13,5),15,2],
-  // super hard: 50-70% more cells than before, with long arrows
-  ['Zigue-zague',shZ(12,18,6,6),22,3],['Estrela 3D',shJack(19,7),24,3],['Labirinto neon',shBox(20,20,20),26,3]];
-// procedural shapes, all super hard: F scales each axis 1.15-1.25x (about 1.5-1.7x the cells)
+  // super hard: fine grids covered by long arrows
+  ['Zigue-zague',shZ(14,21,7,7),22,3],['Estrela 3D',shJack(22,8),24,3],['Labirinto neon',shBox(23,23,23),26,3]];
+// procedural shapes, all super hard: F scales each axis 1.32-1.44x
 const SHAPES=[
   (r,z)=>['Cubo',(n=>shBox(n,n,n))(z(r(14,17)))],(r,z)=>['Prisma',shBox(z(r(14,18)),z(r(11,15)),z(r(12,16)))],(r,z)=>['L gigante',shL(z(r(15,18)),z(r(5,7)),z(r(5,7)))],
   (r,z)=>{const a=z(r(5,6));return['Torre T',shT(a+2*z(5),a,z(r(5,7)))]},(r,z)=>{const a=z(r(5,6));return['Cruz',shX(a+2*z(5),a,z(r(5,7)))]},
@@ -251,7 +251,7 @@ const SHAPES=[
   (r,z)=>['Copo',shU(z(r(14,17)),z(r(12,14)),z(r(4,5)),z(r(5,7)))]];
 function spec(i){
   if(i<LV.length)return LV[i];
-  const R=rng(i*977+13),ri=(a,b)=>a+Math.floor(R()*(b-a+1)),F=1.15+R()*.1,z=x=>Math.max(3,Math.round(x*F));
+  const R=rng(i*977+13),ri=(a,b)=>a+Math.floor(R()*(b-a+1)),F=1.32+R()*.12,z=x=>Math.max(3,Math.round(x*F));
   const [name,shape]=SHAPES[(i-LV.length+ri(0,SHAPES.length-1))%SHAPES.length](ri,z);
   return[name,shape,26+ri(0,4),3];
 }
@@ -290,9 +290,10 @@ function makeBoard(boxes){
    first placed in reverse order of removal, then every hole is filled by growing a neighbour,
    starting a new arrow, or splitting a neighbour in two, each time checking the rule. */
 const MINL=3;
+const GEN0={lm:3,mx:8,mb:8,it:8},GENH={lm:6,mx:80,mb:1e9,it:60,ab:30,dag:1}; // super hard: long arrows, short ones dissolved, joins checked exactly
 function generate(B,Lmax,R,d=0){const hard=d===3;
-  Lmax=Math.round(Lmax*3); // long, winding arrows are the heart of the puzzle
-  const keys=[...B.cells.keys()],occ=new Map(),lanes=new Map(),arrows=[],maxL=Lmax+8;
+  const G=hard?GENH:GEN0;Lmax=Math.round(Lmax*G.lm); // long, winding arrows are the heart of the puzzle
+  const keys=[...B.cells.keys()],occ=new Map(),lanes=new Map(),arrows=[],maxL=Lmax+G.mx;
   const hk=a=>a.cells[a.cells.length-1],B_dirs=h=>B.tdirs(h.n),B_step=(h,d)=>B.step(h.p,h.n,d);
   let ex=0;const addLane=a=>{a.lane=B.ray(hk(a).p,a.t);if(!a.lane.length)ex++;for(const k of a.lane){let s=lanes.get(k);if(!s)lanes.set(k,s=new Set());s.add(a)}};
   const dropLane=a=>{if(!a.lane.length)ex--;for(const k of a.lane)lanes.get(k).delete(a)};
@@ -415,10 +416,36 @@ function generate(B,Lmax,R,d=0){const hard=d===3;
     if(!ln||!ln.length||ln.some(k=>ks.has(k)))continue;
     dropLane(A);const lo=hiLane([...ks]),hi=loOcc(ln);
     if(lo<hi){A.cells=c.slice().reverse();A.t=t;A.key=pickKey(lo,hi)}addLane(A)}}
+  // exact test for joining B in front of A: X must leave before Y when X sits in Y's lane; the joined arrow C keeps A's lane.
+  // The board stays solvable unless some arrow that C blocks leads, through such links, back to an arrow sitting in C's lane.
+  const cyc=(A,B)=>{const inC=new Set();for(const k of A.lane){const X=occ.get(k);if(X&&X!==A&&X!==B)inC.add(X)}if(!inC.size)return false;
+    const seen=new Set([A,B]),st=[];const push=k=>{const s=lanes.get(k);if(s)for(const Y of s)if(!seen.has(Y)){if(inC.has(Y))return true;seen.add(Y);st.push(Y)}return false};
+    for(const c of A.cells)if(push(K(c.p)))return true;for(const c of B.cells)if(push(K(c.p)))return true;
+    while(st.length){const Y=st.pop();for(const c of Y.cells)if(push(K(c.p)))return true}return false};
+  // A taking cell k: arrows whose lane covers k must then wait for A; that is fine unless one of them already has to leave before A
+  const waits=(A,k)=>{const ls=lanes.get(k);if(!ls)return false;const seen=new Set([A]),st=[];
+    const push=q=>{const s=lanes.get(q);if(s)for(const Y of s){if(Y===A)return true;if(!seen.has(Y)){seen.add(Y);st.push(Y)}}return false};
+    for(const Y of ls)if(Y!==A&&!seen.has(Y)){seen.add(Y);st.push(Y)}
+    while(st.length){const Y=st.pop();for(const c of Y.cells)if(push(K(c.p)))return true}return false};
+  const okTake=(A,k,skip)=>G.dag?!waits(A,k):hiLane([k],skip)<A.key;
+  // 3c. super hard: dissolve short arrows into their neighbours (a neighbour's tail grows into the cells, or a head is pushed in);
+  //     undone unless every cell is taken, so the board never gains a hole
+  if(G.ab){rebuild();
+    for(const S of arrows.filter(a=>a.cells.length<=G.ab).sort((a,b)=>a.cells.length-b.cells.length)){if(!arrows.includes(S))continue;
+      const hole=S.cells.map(c=>K(c.p)),log=[];dropLane(S);hole.forEach(k=>occ.delete(k));arrows.splice(arrows.indexOf(S),1);
+      for(let pr=true;pr;){pr=false;
+        for(const k of hole){if(occ.has(k))continue;const c=B.cells.get(k),C={p:c.p,n:c.n};let ok=false;
+          for(const d of B.tdirs(c.n)){const A=occ.get(K(B.step(c.p,c.n,d).p));
+            if(A&&K(A.cells[0].p)===K(B.step(c.p,c.n,d).p)&&A.cells.length<maxL&&!A.lane.includes(k)&&okTake(A,k)){A.cells.unshift(C);occ.set(k,A);log.push([0,A,k]);ok=true;break}}
+          if(!ok){const ls=lanes.get(k);if(ls)for(const A of ls)if(A.lane[0]===k&&A.cells.length<maxL&&okTake(A,k,A)&&(A.lane.length>1||exitOK())){dropLane(A);A.cells.push(C);occ.set(k,A);addLane(A);log.push([1,A,k]);ok=true;break}}
+          if(ok)pr=true}}
+      if(hole.every(k=>occ.has(k)))continue;
+      for(let j=log.length-1;j>=0;j--){const [t,A,k]=log[j];occ.delete(k);if(t===0)A.cells.shift();else{dropLane(A);A.cells.pop();addLane(A)}}
+      hole.forEach(k=>occ.set(k,S));addLane(S);arrows.push(S)}}
   // 4. join short arrows end to end into long winding ones: B's head meets A's tail, the pair keeps A's head and key.
   //    Allowed only if no other arrow's lane over B's cells needs B gone before A.
   rebuild();
-  const MB=hard?32:8,IT=hard?30:8;
+  const MB=G.mb,IT=G.it;
   for(let ch=true,it=0;ch&&it<IT;it++){ch=false;
     for(const B of shuffle(arrows.slice(),R)){if(!arrows.includes(B))continue;
       const bk=B.cells.map(c=>K(c.p));
@@ -429,9 +456,10 @@ function generate(B,Lmax,R,d=0){const hard=d===3;
           if(!A||A===B||K(A.cells[0].p)!==nk)continue;
           const n=A.cells.length+B.cells.length;if(n>maxL||(A.cells.length>=MB&&B.cells.length>=MB))continue;
           if(bk.some(k=>A.lane.includes(k)))continue;
+          if(G.dag){if(cyc(A,B))continue}else{
           // the joined arrow may take any removal order that keeps the rule: after every arrow whose lane crosses it, before every arrow in its lane
-          const lo=hiLane(bk.concat(A.cells.map(c=>K(c.p))),B),hi=loOcc(A.lane);if(!(lo<hi))continue;
-          dropLane(B);arrows.splice(arrows.indexOf(B),1);A.key=pickKey(lo,hi);A.cells=(end?B.cells:B.cells.slice().reverse()).concat(A.cells);bk.forEach(k=>occ.set(k,A));ch=done=true;break}
+          const lo=hiLane(bk.concat(A.cells.map(c=>K(c.p))),B),hi=loOcc(A.lane);if(!(lo<hi))continue;A.key=pickKey(lo,hi)}
+          dropLane(B);arrows.splice(arrows.indexOf(B),1);A.cells=(end?B.cells:B.cells.slice().reverse()).concat(A.cells);bk.forEach(k=>occ.set(k,A));ch=done=true;break}
         if(done)break}}}
   arrows.sort((a,b)=>b.key-a.key);
   return{arrows:arrows.map(a=>({cells:a.cells,t:a.t})),fill:occ.size/B.cells.size};
@@ -814,12 +842,27 @@ try{const src=$('#core').textContent+'\nonmessage=e=>{const i=e.data,[,shape]=sp
   worker.onmessage=e=>{const {i,g,b}=e.data;if(i===wantI&&!pre.has(i))pre.set(i,{g,b});wantI=-1};
   worker.onerror=()=>{worker=null}}catch(e){worker=null}
 function prefetch(i){if(!worker||pre.has(i)||wantI===i)return;wantI=i;worker.postMessage(i)}
-function loadLevel(i){
-  clearLevel();lvl=i;setZap(false);
+/* a level in progress is kept between visits: the board once, and a small state (arrows gone, clock, lives) as it changes */
+const RUNK='setalivre3d_run',RUNBK='setalivre3d_runb';let RUNB=null;
+function saveRun(){
+  if(!(state==='play'||state==='pause'||state==='home')||!arrows.length||!alive)return;
+  if(!(timerOn||alive<total||mistakes>0))return; // not started yet
+  try{if(!RUNB){RUNB=Math.random().toString(36).slice(2);localStorage.setItem(RUNBK,JSON.stringify({id:RUNB,lv:lvl,arr:arrows.map(A=>({k:A.keys.join(';'),t:A.t.join(',')}))}))}
+    localStorage.setItem(RUNK,JSON.stringify({id:RUNB,lv:lvl,gone:arrows.filter(A=>!A.alive).map(A=>A.i),time:Math.max(1,timeLeft),hearts,mistakes,
+      hit:arrows.filter(A=>A.alive&&A.hitAt).map(A=>[A.i,A.hitAt])}))}catch(e){}}
+function clearRun(){RUNB=null;try{localStorage.removeItem(RUNK);localStorage.removeItem(RUNBK)}catch(e){}}
+function loadRun(){try{const s=JSON.parse(localStorage.getItem(RUNK)||'null'),b=JSON.parse(localStorage.getItem(RUNBK)||'null');
+  if(s&&b&&s.id===b.id&&s.lv===b.lv&&Array.isArray(b.arr))return{...s,arr:b.arr}}catch(e){}return null}
+function loadLevel(i,run=null){
+  clearLevel();lvl=i;setZap(false);RUNB=null;
   const [name,shape,Lmax,d]=spec(i);
   board=makeBoard(shape);S=board.S;half=S.map(v=>v/2);radius=Math.hypot(...S)/2;
+  // a saved run brings back its own board; it is dropped if it no longer fits this level's shape
+  let rg=null;
+  if(run){try{rg={arrows:run.arr.map(a=>({cells:a.k.split(';').map(k=>{const c=board.cells.get(k);if(!c)throw 0;return{p:c.p,n:c.n}}),t:a.t.split(',').map(Number)}))};
+    if(rg.arrows.reduce((n,a)=>n+a.cells.length,0)!==board.cells.size)throw 0}catch(e){rg=null;run=null;clearRun()}}
   // built ahead in the background when possible; otherwise build it now
-  const L=pre.get(i)||{g:genLevel(i),b:bodyData(shape)};pre.clear();pre.set(i,L);prefetch(i+1);
+  const P0=pre.get(i),L=rg?{g:rg,b:P0?P0.b:bodyData(shape)}:P0||{g:genLevel(i),b:bodyData(shape)};pre.clear();pre.set(i,L);prefetch(i+1);
   const best=L.g;
   themeI=i%THEMES.length;
   BR=bevel(S);{const g=Math.sqrt(Math.max(1,Math.max(...S)/12));RW=.115*g;RH=.043*g;headGeo.dispose();headGeo=makeHead(g)}const th=THEMES[themeI];
@@ -830,12 +873,17 @@ function loadLevel(i){
   arrows.forEach(A=>A.keys.forEach(k=>grid.set(k,A)));countRegions();
   hearts=4;mistakes=0;alive=total=arrows.length;combo=0;zoom=1;pan.set(0,0,0);psz=Math.max(1,radius/4);readyN=0;timerOn=false;
   timeLeft=Math.max(60,Math.ceil(total*3.4/10)*10);
+  if(run){ // pick up where the player stopped: arrows already gone, finished sides, lives, clock and remembered bumps
+    for(const j of run.gone){const A=arrows[j];if(!A||!A.alive)continue;A.alive=false;alive--;readyN++;A.keys.forEach(k=>{grid.delete(k);faceLeft[faceOf.get(k)]--});dropArrow(A)}
+    faceLeft.forEach((v,f)=>{if(v===0&&regions[f].ks.length){regDone++;if(f<48)BU.uDone.value[f]=1}});
+    hearts=run.hearts;RUNB=run.id;mistakes=run.mistakes;timeLeft=run.time;
+    for(const [j,spot] of run.hit||[]){const A=arrows[j];if(A&&A.alive){A.hitAt=spot;A.mat.userData.em.set('#ff0a2a');A.mat.userData.hit=true;A.mat.color.copy(lin('#ff1030'))}}}
   $('#lvN').textContent='Nível '+(i+1);$('#diff').textContent=DIFF[d];
   $('#hearts').innerHTML=heartSVG.repeat(4);$('#timer').classList.remove('low','ice');updHud();
   pivot.quaternion.copy(qDef);fit();
   // intro: the cube pops in, then every arrow draws itself from tail to head
   body.scale.setScalar(.01);tween(.7,k=>body.scale.setScalar(.01+.99*eOutBack(k)));
-  const order=arrows.slice().sort(()=>Math.random()-.5),stp=Math.min(.018,.9/total);
+  const order=arrows.filter(A=>A.alive).sort(()=>Math.random()-.5),stp=Math.min(.018,.9/order.length);
   order.forEach((A,j)=>{A.mesh.geometry.setDrawRange(0,0);A.head.scale.setScalar(.001);
     tween(.32,k=>{A.mesh.geometry.setDrawRange(0,Math.ceil(k*A.segs)*(PROF-1)*6)},()=>{
       tween(.25,k=>A.head.scale.setScalar(.001+eOutBack(k)),()=>{A.ready=true;readyN++;if(readyN===total)buildBatch()});if(j%4===0)sfx.tick()},.4+j*stp)});
@@ -928,7 +976,7 @@ function faceClear(f){
   [0,4,7,12].forEach((sx,j)=>{tone(659*2**(sx/12),.4,'triangle',.1,0,j*.06);tone(1318*2**(sx/12),.22,'sine',.04,0,j*.06+.02)});
   buzz([15,30,15]);regDone++;sbanner(regDone,regTotal);store.coins+=10;save();updHud();
 }
-function removeArrow(A){A.alive=false;A.keys.forEach(k=>{grid.delete(k);const f=faceOf.get(k);if(--faceLeft[f]===0)faceClear(f)});alive--;updHud();
+function removeArrow(A){A.alive=false;A.keys.forEach(k=>{grid.delete(k);const f=faceOf.get(k);if(--faceLeft[f]===0)faceClear(f)});alive--;updHud();saveRun();
   const c=$('#tab');c.classList.remove('bump');void c.offsetWidth;c.classList.add('bump');if(alive===0)win()}
 function tap(A){
   if(!A.alive||A.busy||!A.ready||state!=='play')return;
@@ -951,7 +999,7 @@ function tap(A){
     const spot=board.ray(A.hd.p,A.t)[b.k],again=A.hitAt===spot;
     combo=0;sfx.bump();buzz(again?15:[30,40,30]);
     if(again)toast('Essa seta já bateu aqui: sem perder vida.',1600);
-    else{hearts--;mistakes++;updHud();shake=.25;A.hitAt=spot;
+    else{hearts--;mistakes++;updHud();shake=.25;A.hitAt=spot;saveRun();
       const hs=$('#hearts').children[hearts];if(hs){hs.classList.remove('hit');void hs.offsetWidth;hs.classList.add('hit')}
       // keep the arrow marked so the player remembers it is stuck
       A.mat.userData.em.set('#ff0a2a');A.mat.userData.hit=true;A.mat.color.copy(lin('#ff1030'))}
@@ -974,12 +1022,12 @@ function zap(A){ // blaster: the arrow bursts into sparks wherever it is
 }
 function setZap(on){zapMode=on;$('#bZap').classList.toggle('on',on)}
 function fail(t,p){
-  if(state!=='play')return;state='over';
+  if(state!=='play')return;state='over';clearRun();
   $('#failT').textContent=t;$('#failP').textContent=p;
   setTimeout(()=>{sfx.fail();$('#pFail').classList.add('on')},700);
 }
 function win(){
-  state='over';const stars=mistakes===0?3:mistakes===1?2:1;
+  state='over';clearRun();const stars=mistakes===0?3:mistakes===1?2:1;
   const reward=20+total*2+stars*15+Math.floor(timeLeft/10)*2;store.coins+=reward;
   if(stars===3&&lvl%2===1){if(Math.random()<.5)store.bt.t++;else store.bt.z++}
   store.best[lvl]=Math.max(store.best[lvl]||0,stars);store.lv=Math.max(store.lv,lvl+1);save();updHud();
@@ -1020,7 +1068,7 @@ function hint(){
 function addTime(){
   if(state!=='play')return;
   if(!store.bt.t){if(store.coins<200){toast('Sem relógios. Compre um por 200 moedas.');return}store.coins-=200}else store.bt.t--;
-  save();timeLeft+=30;updHud();const tm=$('#timer');tm.classList.add('ice');setTimeout(()=>tm.classList.remove('ice'),900);
+  save();timeLeft+=30;updHud();saveRun();const tm=$('#timer');tm.classList.add('ice');setTimeout(()=>tm.classList.remove('ice'),900);
   const r=tm.getBoundingClientRect();popText([r.left+r.width/2,r.bottom+18],'+30 s');tone(1046,.15,'triangle',.12);tone(1568,.2,'triangle',.08,0,.08);
 }
 function zapBtn(){
@@ -1037,11 +1085,13 @@ function hideToast(){$('#toast').classList.remove('on')}
 const panels=['#pWin','#pFail','#pPause'];
 function closePanels(){for(const p of panels)$(p).classList.remove('on')}
 function soundLabel(){$('#bSound').textContent='Som: '+(muted?'desligado':'ligado')}
-function homeInfo(){$('#bPlay').textContent=store.lv>0?'Continuar · Nível '+(store.lv+1):'Jogar';updHud()}
-function goHome(){closePanels();state='home';document.body.classList.add('hidden-ui');$('#home').classList.remove('off');homeInfo();loadLevel(store.lv)}
-function startLevel(i){closePanels();state='play';loadLevel(i)}
+function homeInfo(){$('#bPlay').textContent=RUNB?'Continuar · Nível '+(lvl+1):store.lv>0?'Continuar · Nível '+(store.lv+1):'Jogar';updHud()}
+function goHome(){saveRun();closePanels();state='home';document.body.classList.add('hidden-ui');$('#home').classList.remove('off');openHome()}
+// the home screen shows the level in progress if there is one, otherwise the next level to play
+function openHome(){const r=loadRun();if(r)loadLevel(r.lv,r);else loadLevel(store.lv);homeInfo()}
+function startLevel(i){closePanels();state='play';clearRun();loadLevel(i)}
 $('#bPlay').onclick=()=>{ac();$('#home').classList.add('off');document.body.classList.remove('hidden-ui');state='play';fit();
-  if(lvl===0)toast('Toque numa seta. Ela sai pela borda se nada estiver no caminho.',4500)};
+  if(RUNB)toast('Continuando de onde você parou.',2200);else if(lvl===0)toast('Toque numa seta. Ela sai pela borda se nada estiver no caminho.',4500)};
 $('#bRestart').onclick=()=>{if(state==='play')startLevel(lvl)};
 $('#bPause').onclick=()=>{if(state!=='play')return;state='pause';soundLabel();$('#pPause').classList.add('on')};
 $('#bResume').onclick=()=>{closePanels();state='play'};
@@ -1160,7 +1210,7 @@ function frame(now){
   if(state!=='pause')for(let i=tw.length-1;i>=0;i--){const T=tw[i];T.t+=dt;if(T.t<0)continue;const k=Math.min(1,T.t/T.dur);T.fn(k);if(k>=1){tw.splice(i,1);T.done&&T.done()}}
   if(state==='play'&&timerOn){
     timeLeft-=dt;const s=Math.ceil(timeLeft);
-    if(s!==lastSec){lastSec=s;$('#time').textContent=fmt(timeLeft);$('#timer').classList.toggle('low',timeLeft<=10);if(timeLeft<=10&&timeLeft>0)tone(1200,.05,'square',.04)}
+    if(s!==lastSec){lastSec=s;if(s%4===0)saveRun();$('#time').textContent=fmt(timeLeft);$('#timer').classList.toggle('low',timeLeft<=10);if(timeLeft<=10&&timeLeft>0)tone(1200,.05,'square',.04)}
     if(timeLeft<=0)fail('Tempo esgotado!','O relógio zerou. Use o power-up de tempo quando estiver apertado.');
   }
   // the finger's motion is eased in over a few frames (uneven touch events no longer jerk the shape), then glides out
@@ -1181,7 +1231,8 @@ function frame(now){
   stepGuide();stepParticles(dt);render();
 }
 homeInfo();document.body.classList.add('hidden-ui');
-fit();loadLevel(store.lv);requestAnimationFrame(frame);
+addEventListener('visibilitychange',()=>{if(document.hidden)saveRun()});addEventListener('pagehide',saveRun);
+fit();openHome();requestAnimationFrame(frame);
 }
 </script>
 </body>
