@@ -575,7 +575,7 @@ let composer=null,bloom=null,HDR=false;
 try{if(THREE.EffectComposer&&THREE.UnrealBloomPass&&THREE.GammaCorrectionShader){
   const gl2=renderer.capabilities.isWebGL2;HDR=gl2&&renderer.extensions.has('EXT_color_buffer_float');
   const RT=gl2&&THREE.WebGLMultisampleRenderTarget?THREE.WebGLMultisampleRenderTarget:THREE.WebGLRenderTarget;
-  const rt=new RT(8,8,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,type:HDR?THREE.HalfFloatType:THREE.UnsignedByteType});
+  const rt=new RT(8,8,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,type:HDR?THREE.HalfFloatType:THREE.UnsignedByteType,stencilBuffer:true}); // with stencil the depth buffer is 24-bit (16 alone), so heads near an edge never win against the shape from far away
   if(rt.isWebGLMultisampleRenderTarget)rt.samples=4;
   composer=new THREE.EffectComposer(renderer,rt);composer.setPixelRatio(PR);
   composer.addPass(new THREE.RenderPass(scene,camera));
@@ -760,13 +760,13 @@ function buildArrow(a,i){
   const raw=[];
   a.cells.forEach((c,j)=>{if(j){const pv=a.cells[j-1];if(!same(pv.n,c.n)){const sg=Math.sign((c.p[0]-pv.p[0])*c.n[0]+(c.p[1]-pv.p[1])*c.n[1]+(c.p[2]-pv.p[2])*c.n[2]);
     raw.push({p:add(pv.p,mul(c.n,.5*sg)),n:nrm(add(pv.n,c.n)),cell:false,ni:pv.n,no:c.n,cv:sg<0})}}raw.push({p:c.p,n:c.n,cell:true})});
-  const fil=fillet(raw),hd=a.cells[a.cells.length-1],lane=board.ray(hd.p,a.t),base=toPath(fil);
+  const fil=fillet(raw),hd=a.cells[a.cells.length-1],lane=board.ray(hd.p,a.t),base=toPath(fil),eI=fil.length+lane.length;
   const ext=fil.slice();for(let j=1;j<=lane.length;j++)ext.push({p:add(hd.p,mul(a.t,j)),n:hd.n});
   const edge=add(hd.p,mul(a.t,lane.length+.5));ext.push({p:edge,n:hd.n,free:true},{p:add(edge,mul(a.t,base.L+radius*2+4)),n:hd.n,free:true});
   const mat=new THREE.MeshStandardMaterial({color:lin(INK),roughness:.6,metalness:0,envMapIntensity:.06,emissive:new THREE.Color(0)});mat.userData.em=new THREE.Color(0);
   const hb=0,eP=toPath(ext);let rb=ribbon(windowPts(eP,0,base.L));const pb=headPull(rb.end);if(pb>0)rb=ribbon(windowPts(eP,0,base.L-pb));
   const mesh=new THREE.Mesh(rb.g,mat),head=new THREE.Mesh(headGeo,mat);
-  const A={i,cells:a.cells,t:a.t,keys:a.cells.map(c=>K(c.p)),hd,base,ext:eP,hb,pb,mat,mesh,head,segs:rb.segs,alive:true,busy:false,ready:false};
+  const A={i,cells:a.cells,t:a.t,keys:a.cells.map(c=>K(c.p)),hd,base,ext:eP,hb,pb,edgeS:eP.s[eI],mat,mesh,head,segs:rb.segs,alive:true,busy:false,ready:false};
   placeHead(A,rb.end,true);pivot.add(mesh,head);return A;
 }
 function redraw(A,a,b){
@@ -818,7 +818,7 @@ function buildBatch(){
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));
   geo.setAttribute('aHide',new THREE.BufferAttribute(hid,1));geo.setIndex(new THREE.BufferAttribute(idx,1));geo.computeBoundingSphere();
   batch=new THREE.Mesh(geo,batchMat);pivot.add(batch);
-  for(const A of arrows){A.inB=false;if(A.br.length)setB(A,true,true)}batch.geometry.attributes.aHide.needsUpdate=true;
+  hid.fill(1);for(const A of arrows){A.inB=false;if(A.br.length)setB(A,true,true)}batch.geometry.attributes.aHide.needsUpdate=true;
 }
 function dropBatch(){if(batch){pivot.remove(batch);batch.geometry.dispose();batch=null}}
 const canB=A=>A.alive&&!A.busy&&!A.hint&&!A.flash&&!A.mat.userData.hit&&A!==pressed&&A.ready;
@@ -919,7 +919,7 @@ const wp=new V3();
 function screenOf(v){const s=v.clone().project(camera);return[(s.x+1)/2*innerWidth,(1-s.y)/2*innerHeight]}
 function popText(v,txt,sub){const [x,y]=Array.isArray(v)?v:screenOf(v),el=document.createElement('div');el.className='pop';el.style.left=x+'px';el.style.top=y+'px';
   el.textContent=txt;if(sub){const s=document.createElement('small');s.textContent=sub;el.appendChild(s)}document.body.appendChild(el);setTimeout(()=>el.remove(),1000)}
-const ACC=lin('#ffe27a'),HOT=lin('#ff6fd8'),GOLD=lin('#ffcc22'),GLOW=lin("#ff9d00"),TSP=.16;
+const ACC=lin('#ffe27a'),HOT=lin('#ff6fd8'),GOLD=lin('#ffd21f'),GLOW=lin('#ffb300'),TSP=.16;
 /* flat regions of the surface (a cube has six, an L or a cross more); each one cleared earns a gold seal */
 const faceOf=new Map(),decals=[];let regions=[],faceLeft=[],regDone=0,regTotal=0;
 function countRegions(){
@@ -1007,13 +1007,14 @@ function tap(A){
     combo=clock-lastT<1.4?combo+1:1;lastT=clock;
     sfx.fly(combo);buzz(12);if(combo>1)popText(wp,'Combo x'+combo);
     emit(wp,'#ffe27a',7,2,.35,0,.22);emit(wp,'#ffc93c',7,2.4,.45,0,.26);
-    setB(A,false);const D=A.ext.L-A.base.L,dur=.45+Math.min(.5,D*.02),c0=A.mat.color.clone();A.mat.transparent=true;
-    // the tail lays a star every TSP of the way it has slid over (a few at most per frame, however fast it goes)
+    // every arrow leaves with the same motion (start speed, acceleration), whatever its length; it is gone once its tail clears the edge
+    setB(A,false);const sc=Math.sqrt(psz),v0=5*sc,ac=55*sc,tAt=x=>(Math.sqrt(v0*v0+2*ac*x)-v0)/ac;
+    const sEnd=Math.min(A.ext.L-A.base.L,A.edgeS+.8),sF=Math.max(A.edgeS-A.base.L,sEnd-5),dur=tAt(sEnd),c0=A.mat.color.clone();A.mat.transparent=true;
     let ts=-TSP;
     tween(dur,k=>{
-      const s=D*(.25*k+.75*k*k);redraw(A,s,s+A.base.L-A.pb*Math.max(0,1-k*4));
-      A.mat.color.copy(c0).lerp(GOLD,Math.min(1,k*4));A.mat.emissive.copy(GLOW).multiplyScalar(.45*Math.min(1,k*3));A.mat.opacity=1-Math.max(0,(k-.55)/.45);
-      if(k<.88){if(s-ts>10*TSP)ts=s-10*TSP;for(;ts+TSP<=s;){ts+=TSP;const q=windowPts(A.ext,ts,ts)[0];trailAt(q.p,q.n)}}
+      const t=k*dur,s=v0*t+.5*ac*t*t,g=Math.min(1,t/.12);redraw(A,s,s+A.base.L-A.pb*Math.max(0,1-t/.1));
+      A.mat.color.copy(c0).lerp(GOLD,g);A.mat.emissive.copy(GLOW).multiplyScalar(1.6*g);A.mat.opacity=1-clamp((s-sF)/(sEnd-sF),0,1);
+      const sT=Math.min(s,A.edgeS);if(sT-ts>10*TSP)ts=sT-10*TSP;for(;ts+TSP<=sT;){ts+=TSP;const q=windowPts(A.ext,ts,ts)[0];trailAt(q.p,q.n)}
     },()=>dropArrow(A));
     removeArrow(A);
   }else{
@@ -1247,6 +1248,8 @@ function frame(now){
   if(!ptrs.size&&zoom>.97&&pan.lengthSq()>1e-6)pan.multiplyScalar(Math.pow(.02,dt)); // zoomed back out: drift to the centre
   pivot.position.set(pan.x,pan.y,0);
   camera.position.set(0,radius*.08,baseDist*zoom);camera.lookAt(0,0,0);
+  {const d=camera.position.distanceTo(pivot.position),n=Math.max(.2,d-radius*2.5),fr=d+radius*3; // depth range just around the shape: far sharper depth than .1–400
+   if(Math.abs(camera.near-n)>.05*n||Math.abs(camera.far-fr)>.05*fr){camera.near=n;camera.far=fr;camera.updateProjectionMatrix()}}
   if(shake>0){shake=Math.max(0,shake-dt);const s=shake*.4*psz;camera.position.x+=(Math.random()-.5)*s;camera.position.y+=(Math.random()-.5)*s}
   BU.uT.value=clock;sparkMat.uniforms.uT.value=clock;trMat.uniforms.uT.value=clock;
   {const pu=.55+.45*Math.sin(clock*5);for(const A of arrows)if(A.alive&&!A.busy&&A.mat.userData.hit&&A!==pressed)A.mat.emissive.copy(A.mat.userData.em).multiplyScalar(pu)}
