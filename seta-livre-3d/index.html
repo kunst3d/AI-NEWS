@@ -623,16 +623,18 @@ const pmat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:
 const pts=new THREE.Points(pg,pmat);pts.frustumCulled=false;scene.add(pts);
 let pI=0,psz=1;const tc=new THREE.Color();
 function emit(pos,hex,n,spd,life,grav=0,size=.35){
-  tc.set(hex);
+  tc.set(hex);pLive+=n;
   for(let j=0;j<n;j++){const i=pI;pI=(pI+1)%PN;
     pP[i*3]=pos.x;pP[i*3+1]=pos.y;pP[i*3+2]=pos.z;
     let vx=Math.random()*2-1,vy=Math.random()*2-1,vz=Math.random()*2-1;const l=Math.hypot(vx,vy,vz)||1,s=spd*psz*(.4+Math.random()*.6);
     pV[i*3]=vx/l*s;pV[i*3+1]=vy/l*s;pV[i*3+2]=vz/l*s;
     pC[i*3]=tc.r;pC[i*3+1]=tc.g;pC[i*3+2]=tc.b;pS[i]=size*psz*(.6+Math.random()*.8);pL[i]=pM[i]=life*(.6+Math.random()*.4);pG[i]=grav*psz}
 }
+let pLive=0;
 function stepParticles(dt){
+  if(!pLive)return;pLive=0;   // nothing alive: skip the work and the upload
   const dr=Math.pow(.2,dt);
-  for(let i=0;i<PN;i++){if(pL[i]<=0){pA[i]=0;continue}
+  for(let i=0;i<PN;i++){if(pL[i]<=0){pA[i]=0;continue}pLive++;
     pL[i]-=dt;pV[i*3+1]-=pG[i]*dt;pV[i*3]*=dr;pV[i*3+1]*=dr;pV[i*3+2]*=dr;
     pP[i*3]+=pV[i*3]*dt;pP[i*3+1]+=pV[i*3+1]*dt;pP[i*3+2]+=pV[i*3+2]*dt;pA[i]=Math.max(0,pL[i]/pM[i])}
   for(const a of['position','alpha','col','size'])pg.attributes[a].needsUpdate=true;
@@ -658,7 +660,7 @@ const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 
 /* ---------- game state ---------- */
 let board,arrows=[],grid=new Map(),body=null,S=[3,3,3],half=[1.5,1.5,1.5],radius=3,lvl=0,hearts=4,alive=0,total=0,combo=0,lastT=0,mistakes=0;
-let state='home',zoom=1,baseDist=12,shake=0,clock=0,pressed=null,timeLeft=60,timerOn=false,readyN=0,zapMode=false,lastEmpty=0,themeI=0;
+const pan=new V3();let state='home',zoom=1,baseDist=12,shake=0,clock=0,pressed=null,timeLeft=60,timerOn=false,readyN=0,zapMode=false,lastEmpty=0,themeI=0;
 const tw=[],tween=(dur,fn,done,delay=0)=>tw.push({t:-delay,dur,fn,done});
 const heartSVG='<svg viewBox="0 0 32 30"><use href="#heart"/></svg>';
 const starSVG=f=>`<svg viewBox="0 0 24 24"><path fill="${f?'url(#gCoin)':'rgba(60,40,140,.45)'}" stroke="${f?'#b86a00':'rgba(255,255,255,.6)'}" stroke-width="1.2" stroke-linejoin="round" d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>`;
@@ -682,9 +684,36 @@ function redraw(A,a,b){
   if(!rb){A.mesh.visible=A.head.visible=false;return}
   A.mesh.geometry=rb.g;placeHead(A,rb.end,a<1e-4);
 }
+/* resting arrows are drawn together as one mesh (one draw call instead of two per arrow);
+   an arrow leaves the batch while it animates or is highlighted, and is drawn on its own */
+let batch=null;
+const batchMat=new THREE.MeshStandardMaterial({color:lin(INK),roughness:.6,metalness:0,envMapIntensity:.06});
+batchMat.onBeforeCompile=sh=>{sh.vertexShader='attribute float aHide;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nif(aHide>.5)gl_Position=vec4(0.,0.,2.,1.);')};
+function buildBatch(){
+  dropBatch();const parts=[];let nv=0,ni=0;
+  for(const A of arrows){A.br=[];if(!A.alive)continue;A.head.updateMatrix();
+    for(const [g,m] of [[A.mesh.geometry,null],[A.cgeo,A.head.matrix]]){if(!g)continue;parts.push([A,g,m]);nv+=g.attributes.position.count;ni+=g.index?g.index.count:g.attributes.position.count}}
+  const pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),hid=new Float32Array(nv),idx=new Uint32Array(ni),v=new V3(),nm=new THREE.Matrix3();let v0=0,i0=0;
+  for(const [A,g,m] of parts){const P=g.attributes.position,N=g.attributes.normal,c=P.count;if(m)nm.getNormalMatrix(m);A.br.push([v0,c]);
+    for(let i=0;i<c;i++){v.fromBufferAttribute(P,i);if(m)v.applyMatrix4(m);pos[(v0+i)*3]=v.x;pos[(v0+i)*3+1]=v.y;pos[(v0+i)*3+2]=v.z;
+      v.fromBufferAttribute(N,i);if(m)v.applyMatrix3(nm).normalize();nor[(v0+i)*3]=v.x;nor[(v0+i)*3+1]=v.y;nor[(v0+i)*3+2]=v.z}
+    if(g.index){const a=g.index.array;for(let j=0;j<g.index.count;j++)idx[i0+j]=a[j]+v0;i0+=g.index.count}else{for(let j=0;j<c;j++)idx[i0+j]=v0+j;i0+=c}
+    v0+=c}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));
+  geo.setAttribute('aHide',new THREE.BufferAttribute(hid,1));geo.setIndex(new THREE.BufferAttribute(idx,1));geo.computeBoundingSphere();
+  batch=new THREE.Mesh(geo,batchMat);pivot.add(batch);
+  for(const A of arrows){A.inB=false;if(A.br.length)setB(A,true,true)}batch.geometry.attributes.aHide.needsUpdate=true;
+}
+function dropBatch(){if(batch){pivot.remove(batch);batch.geometry.dispose();batch=null}}
+const canB=A=>A.alive&&!A.busy&&!A.hint&&!A.flash&&!A.mat.userData.hit&&A!==pressed&&A.ready;
+function setB(A,on,quiet){ // put an arrow into the batch (on) or take it out to draw it by itself
+  if(!batch||!A.br||!A.br.length)return;on=on&&canB(A);if(on===!!A.inB)return;A.inB=on;
+  A.mesh.visible=A.head.visible=!on;
+  const h=batch.geometry.attributes.aHide;for(const [s0,c] of A.br)h.array.fill(on?0:1,s0,s0+c);if(!quiet)h.needsUpdate=true;
+}
 function dropArrow(A){pivot.remove(A.mesh,A.head);A.mesh.geometry.dispose();if(A.cgeo)A.cgeo.dispose();A.mat.dispose()}
 function clearLevel(){
-  for(const A of arrows)dropArrow(A);
+  dropBatch();for(const A of arrows)dropArrow(A);
   if(body){pivot.remove(body);body.geometry.dispose()}
   for(const m of decals){pivot.remove(m);m.geometry.dispose();if(!m.material.userData.shared)m.material.dispose()}decals.length=0;BU.uDone.value.fill(0);
   arrows=[];grid.clear();tw.length=0;
@@ -701,7 +730,7 @@ function loadLevel(i){
   body=new THREE.Mesh(bodyGeo(),bodyMat);pivot.add(body);
   arrows=best.arrows.map(buildArrow);
   arrows.forEach(A=>A.keys.forEach(k=>grid.set(k,A)));countRegions();
-  hearts=4;mistakes=0;alive=total=arrows.length;combo=0;zoom=1;psz=Math.max(1,radius/4);readyN=0;timerOn=false;
+  hearts=4;mistakes=0;alive=total=arrows.length;combo=0;zoom=1;pan.set(0,0,0);psz=Math.max(1,radius/4);readyN=0;timerOn=false;
   timeLeft=Math.max(60,Math.ceil(total*3.4/10)*10);
   $('#lvN').textContent='Nível '+(i+1);$('#diff').textContent=DIFF[d];
   $('#hearts').innerHTML=heartSVG.repeat(4);$('#timer').classList.remove('low','ice');updHud();
@@ -711,7 +740,7 @@ function loadLevel(i){
   const order=arrows.slice().sort(()=>Math.random()-.5),stp=Math.min(.018,.9/total);
   order.forEach((A,j)=>{A.mesh.geometry.setDrawRange(0,0);A.head.scale.setScalar(.001);
     tween(.32,k=>{A.mesh.geometry.setDrawRange(0,Math.ceil(k*A.segs)*(PROF-1)*6)},()=>{
-      tween(.25,k=>A.head.scale.setScalar(.001+eOutBack(k)),()=>{A.ready=true;readyN++});if(j%4===0)sfx.tick()},.4+j*stp)});
+      tween(.25,k=>A.head.scale.setScalar(.001+eOutBack(k)),()=>{A.ready=true;readyN++;if(readyN===total)buildBatch()});if(j%4===0)sfx.tick()},.4+j*stp)});
 }
 function updHud(){
   $('#left').textContent=alive;$('#time').textContent=fmt(timeLeft);
@@ -812,7 +841,7 @@ function tap(A){
     combo=clock-lastT<1.4?combo+1:1;lastT=clock;
     sfx.fly(combo);buzz(12);if(combo>1)popText(wp,'Combo x'+combo);
     emit(wp,'#ffffff',10,2.5,.4,0,.3);emit(wp,'#ffd36b',12,3,.55,0,.4);
-    const D=A.ext.L-A.base.L,dur=.45+Math.min(.5,D*.02),c0=A.mat.color.clone();A.mat.transparent=true;
+    setB(A,false);const D=A.ext.L-A.base.L,dur=.45+Math.min(.5,D*.02),c0=A.mat.color.clone();A.mat.transparent=true;
     let last=0;
     tween(dur,k=>{
       const s=D*(.25*k+.75*k*k);redraw(A,s,s+A.base.L);
@@ -828,11 +857,11 @@ function tap(A){
       const hs=$('#hearts').children[hearts];if(hs){hs.classList.remove('hit');void hs.offsetWidth;hs.classList.add('hit')}
       // keep the arrow marked so the player remembers it is stuck
       A.mat.userData.em.set('#ff0a2a');A.mat.userData.hit=true;A.mat.color.copy(lin('#ff1030'))}
-    A.busy=true;const dist=b.k+.42,q=b.q,red=new THREE.Color('#ff2a3d');
+    A.busy=true;setB(A,false);const dist=b.k+.42,q=b.q,red=new THREE.Color('#ff2a3d');q.flash=true;setB(q,false);
     tween(.55,t=>{const s=t<.28?dist*(t/.28)**2:dist*(1-eOutElastic((t-.28)/.72));redraw(A,Math.max(0,s),Math.max(0,s)+A.base.L);
       A.mat.emissive.copy(A.mat.userData.em).lerp(red,Math.max(0,1-Math.abs(t-.28)*2))},
-      ()=>{A.busy=false;A.mat.emissive.copy(A.mat.userData.em);redraw(A,0,A.base.L)});
-    tween(.6,t=>{if(q.alive)q.mat.emissive.copy(q.mat.userData.em).lerp(red,.9*Math.sin(t*Math.PI*3)**2*(1-t))},()=>{if(q.alive)q.mat.emissive.copy(q.mat.userData.em)},.15);
+      ()=>{A.busy=false;A.mat.emissive.copy(A.mat.userData.em);redraw(A,0,A.base.L);setB(A,true)});
+    tween(.6,t=>{if(q.alive)q.mat.emissive.copy(q.mat.userData.em).lerp(red,.9*Math.sin(t*Math.PI*3)**2*(1-t))},()=>{q.flash=false;if(q.alive)q.mat.emissive.copy(q.mat.userData.em);setB(q,true)},.15);
     tween(.01,()=>{q.head.getWorldPosition(wp);emit(wp,'#ff8a8a',12,2.5,.35,0,.3)},null,.15);
     if(hearts<=0)fail('Sem vidas!','Quatro setas bateram em outras. Siga cada seta até a borda antes de tocar.');
   }
@@ -841,7 +870,7 @@ function zap(A){ // blaster: the arrow bursts into sparks wherever it is
   setZap(false);store.bt.z=Math.max(0,store.bt.z-1);save();
   sfx.zap();buzz([20,30,60]);shake=.2;
   const pts=A.base.p;for(let j=0;j<pts.length;j+=2){wp.copy(pts[j]).applyMatrix4(pivot.matrixWorld);emit(wp,j%4?'#ffffff':'#c68bff',4,2.2,.5,0,.35)}
-  A.mat.transparent=true;
+  setB(A,false);A.mat.transparent=true;
   tween(.45,k=>{A.mat.emissive.setRGB(1.5*(1-k),1.2*(1-k),2*(1-k));A.mat.opacity=1-k;A.head.scale.setScalar(1+k)},()=>dropArrow(A));
   removeArrow(A);
 }
@@ -878,9 +907,9 @@ function hint(){
   const cam=camera.position.clone().normalize(),nv=new V3();
   const face=A=>nv.set(...A.hd.n).applyQuaternion(pivot.quaternion).dot(cam);
   free.sort((a,b)=>face(b)-face(a));
-  const A=free[0],g=lin('#ffd84a');
+  const A=free[0],g=lin('#ffd84a');A.hint=true;setB(A,false);
   tween(2.4,t=>{if(!A.alive)return;const a=(Math.sin(t*Math.PI*7)*.5+.5)*(1-t*.6);A.mat.emissive.copy(g).multiplyScalar(a*1.6);A.head.scale.setScalar(1+a*.45)},
-    ()=>{if(A.alive){A.mat.emissive.copy(A.mat.userData.em);A.head.scale.setScalar(1)}});
+    ()=>{A.hint=false;if(A.alive){A.mat.emissive.copy(A.mat.userData.em);A.head.scale.setScalar(1);setB(A,true)}});
   tone(880,.2,'sine',.1);tone(1320,.25,'sine',.06,0,.08);
 }
 function addTime(){
@@ -919,19 +948,29 @@ $('#bHint').onclick=hint;$('#bTime').onclick=addTime;$('#bZap').onclick=zapBtn;
 $('#bNext').onclick=()=>startLevel(lvl+1);
 $('#bAgain').onclick=()=>startLevel(lvl);
 $('#bRetry').onclick=()=>startLevel(lvl);
-function recenter(){zoom=1;const q0=pivot.quaternion.clone();tween(.5,k=>pivot.quaternion.slerpQuaternions(q0,qDef,eOutCubic(k)))}
+function recenter(){const q0=pivot.quaternion.clone(),z0=zoom,p0=pan.clone();tween(.5,k=>{const e=eOutCubic(k);pivot.quaternion.slerpQuaternions(q0,qDef,e);zoom=z0+(1-z0)*e;pan.copy(p0).multiplyScalar(1-e)})}
 
 /* ---------- input: drag to rotate, pinch to zoom, tap an arrow ---------- */
 const ptrs=new Map(),vel={x:0,y:0},ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
 const AY=new V3(0,1,0),AXv=new V3(1,0,0),qa=new THREE.Quaternion(),qb=new THREE.Quaternion();
-let down=null,pinch0=0,zoom0=1,ang0=0;const VZ=new V3();
+let down=null,pinch0=0,zoom0=1,ang0=0,mid0=null;const VZ=new V3();
+// zoom toward a point on screen: the spot under the fingers stays under the fingers (moving both fingers also pans)
+const zPl=new THREE.Plane(),zRc=new THREE.Raycaster(),zA=new V3(),zB=new V3(),zC=new V3(),zN=new THREE.Vector2();
+function camAt(z){camera.position.set(0,radius*.08,baseDist*z);camera.lookAt(0,0,0);camera.updateMatrixWorld()}
+function onPlane(x,y,out){zN.set(x/innerWidth*2-1,-(y/innerHeight)*2+1);zRc.setFromCamera(zN,camera);return zRc.ray.intersectPlane(zPl,out)}
+function zoomAt(nz,x0,y0,x1,y1){
+  camAt(zoom);const H=body&&boxHit(x0,y0);
+  if(H)zA.fromArray(H.o.map((v,a)=>v+H.d[a]*H.bt)).applyMatrix4(pivot.matrixWorld);else zA.set(pan.x,pan.y,0);  // the plane through the touched surface point
+  zPl.setFromNormalAndCoplanarPoint(zC.copy(camera.position).normalize(),zA);
+  camAt(zoom);const a=onPlane(x0,y0,zA);zoom=nz;camAt(zoom);const b=onPlane(x1,y1,zB);
+  if(a&&b){pan.add(zB.sub(zA));pan.z=0;const m=radius*1.1;if(pan.length()>m)pan.setLength(m)}}
+const midPt=()=>{const [a,b]=[...ptrs.values()];return{x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
 function rot(dx,dy){qa.setFromAxisAngle(AY,dx*.0085);qb.setFromAxisAngle(AXv,dy*.0085);pivot.quaternion.premultiply(qa).premultiply(qb)}
 const pd=()=>{const [a,b]=[...ptrs.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
 const pang=()=>{const [a,b]=[...ptrs.values()];return Math.atan2(b.y-a.y,b.x-a.x)};
 function twist(d){VZ.copy(camera.position).normalize();qa.setFromAxisAngle(VZ,-d);pivot.quaternion.premultiply(qa)}
 const inv=new THREE.Matrix4(),ro=new V3(),rd=new V3();
-function pick(x,y){ // finger lands on the shape: find the surface cell, then the nearest arrow
-  if(!body)return null;
+function boxHit(x,y){ // first hit of the screen ray with the (sharp) boxes, in pivot space: {o,d,t,fa}
   ndc.set(x/innerWidth*2-1,-(y/innerHeight)*2+1);ray.setFromCamera(ndc,camera);
   pivot.updateMatrixWorld();inv.copy(pivot.matrixWorld).invert();ro.copy(ray.ray.origin).applyMatrix4(inv);rd.copy(ray.ray.direction).transformDirection(inv);
   const o=ro.toArray(),d=rd.toArray();let bt=1e9,fa=-1;
@@ -940,7 +979,9 @@ function pick(x,y){ // finger lands on the shape: find the surface cell, then th
       if(Math.abs(d[a])<1e-9){if(o[a]<lo||o[a]>hi){t0=1e9;break}continue}
       let u=(lo-o[a])/d[a],v=(hi-o[a])/d[a];if(u>v)[u,v]=[v,u];if(u>t0){t0=u;ea=a}if(v<t1)t1=v}
     if(t0<=t1&&t0>0&&t0<bt){bt=t0;fa=ea}}
-  if(fa<0)return null;
+  return fa<0?null:{o,d,bt,fa}}
+function pick(x,y){ // finger lands on the shape: find the surface cell, then the nearest arrow
+  if(!body)return null;const H=boxHit(x,y);if(!H)return null;const {o,d,bt,fa}=H;
   const bp=o.map((v,a)=>v+d[a]*bt+half[a]),oa=[0,1,2].filter(a=>a!==fa);
   let bestA=null,bd=.95;
   for(let du=-1;du<=1;du++)for(let dv=-1;dv<=1;dv++){
@@ -950,19 +991,19 @@ function pick(x,y){ // finger lands on the shape: find the surface cell, then th
   }
   return bestA;
 }
-function press(A){if(pressed&&pressed!==A&&pressed.alive&&!pressed.busy)pressed.mat.emissive.copy(pressed.mat.userData.em);pressed=A;if(A&&A.alive&&!A.busy&&A.ready)A.mat.emissive.setRGB(.25,.12,.35)}
+function press(A){const o=pressed;if(o&&o!==A&&o.alive&&!o.busy)o.mat.emissive.copy(o.mat.userData.em);pressed=A;if(o&&o!==A)setB(o,true);if(A&&A.alive&&!A.busy&&A.ready){setB(A,false);A.mat.emissive.setRGB(.25,.12,.35)}}
 cv.addEventListener('pointerdown',e=>{
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});vel.x=vel.y=0;
   if(ptrs.size===1){down={x:e.clientX,y:e.clientY,t:performance.now(),m:0};if(state==='play')press(pick(e.clientX,e.clientY))}
-  else if(ptrs.size===2){down=null;press(null);pinch0=pd();zoom0=zoom;ang0=pang()}
+  else if(ptrs.size===2){down=null;press(null);pinch0=pd();zoom0=zoom;ang0=pang();mid0=midPt()}
 });
 cv.addEventListener('pointermove',e=>{
   const p=ptrs.get(e.pointerId);if(!p)return;
   const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
   if(state==='pause')return;
   if(ptrs.size===1){if(down){down.m+=Math.abs(dx)+Math.abs(dy);if(down.m<8)return;press(null)}rot(dx,dy);vel.x=dx;vel.y=dy}
-  else if(ptrs.size===2){zoom=clamp(zoom0*pinch0/Math.max(20,pd()),.3,1.6);
+  else if(ptrs.size===2){const m=midPt();if(!mid0)mid0=m;zoomAt(clamp(zoom0*pinch0/Math.max(20,pd()),.3,1.6),mid0.x,mid0.y,m.x,m.y);mid0=m;
     const a=pang();let d=a-ang0;d-=Math.round(d/(2*Math.PI))*2*Math.PI;ang0=a;twist(d)}
 });
 function up(e){
@@ -975,7 +1016,7 @@ function up(e){
   down=null;
 }
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-cv.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom*(1+Math.sign(e.deltaY)*.08),.3,1.6)},{passive:false});
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(clamp(zoom*(1+Math.sign(e.deltaY)*.08),.3,1.6),e.clientX,e.clientY,e.clientX,e.clientY)},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 addEventListener('resize',fit);
 addEventListener('keydown',e=>{if(e.key==='h')hint();if(e.key==='r')startLevel(lvl)});
@@ -983,9 +1024,17 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='p
 
 /* ---------- loop ---------- */
 let prev=performance.now(),lastSec=-1;
+// adaptive sharpness: if a phone can't keep up, render a little less sharp; go back up once it is smooth again
+let prNow=PR,fAcc=0,fN=0,fGood=0,fDrops=0;const PRMIN=Math.min(PR,1.25);
+function setPR(v){prNow=v;renderer.setPixelRatio(v);if(composer)composer.setPixelRatio(v);pmat.uniforms.pr.value=v;sparkMat.uniforms.uPr.value=v;fit()}
+function adapt(raw){
+  if(raw>.25||document.hidden)return;fAcc+=raw;fN++;if(fAcc<2)return;const avg=fAcc/fN;fAcc=fN=0;
+  if(avg>1/48&&prNow>PRMIN){setPR(Math.max(PRMIN,prNow-.25));fGood=0;fDrops++}
+  else if(avg<1/57&&prNow<PR&&fDrops<3&&++fGood>=3){setPR(Math.min(PR,prNow+.25));fGood=0}
+}
 function frame(now){
   requestAnimationFrame(frame);
-  const dt=Math.min(.05,(now-prev)/1000);prev=now;clock+=dt;
+  const raw=(now-prev)/1000,dt=Math.min(.05,raw);prev=now;clock+=dt;adapt(raw);
   if(state!=='pause')for(let i=tw.length-1;i>=0;i--){const T=tw[i];T.t+=dt;if(T.t<0)continue;const k=Math.min(1,T.t/T.dur);T.fn(k);if(k>=1){tw.splice(i,1);T.done&&T.done()}}
   if(state==='play'&&timerOn){
     timeLeft-=dt;const s=Math.ceil(timeLeft);
@@ -994,7 +1043,8 @@ function frame(now){
   }
   if(!ptrs.size&&(vel.x||vel.y)){rot(vel.x,vel.y);vel.x*=.9;vel.y*=.9;if(Math.abs(vel.x)+Math.abs(vel.y)<.05)vel.x=vel.y=0}
   if(state==='home'){qa.setFromAxisAngle(AY,dt*.3);pivot.quaternion.premultiply(qa)}
-  pivot.position.y=Math.sin(clock*1.1)*.06*psz;
+  if(!ptrs.size&&zoom>.97&&pan.lengthSq()>1e-6)pan.multiplyScalar(Math.pow(.02,dt)); // zoomed back out: drift to the centre
+  pivot.position.set(pan.x,pan.y+Math.sin(clock*1.1)*.06*psz,0);
   camera.position.set(0,radius*.08,baseDist*zoom);camera.lookAt(0,0,0);
   if(shake>0){shake=Math.max(0,shake-dt);const s=shake*.4*psz;camera.position.x+=(Math.random()-.5)*s;camera.position.y+=(Math.random()-.5)*s}
   BU.uT.value=clock;sparkMat.uniforms.uT.value=clock;
