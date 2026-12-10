@@ -704,6 +704,13 @@ function bodyData(shape){
       const q0=VI[id(i,j,k)],q1=VI[id(i-eb[0],j-eb[1],k-eb[2])],q2=VI[id(i-eb[0]-ec[0],j-eb[1]-ec[1],k-eb[2]-ec[2])],q3=VI[id(i-ec[0],j-ec[1],k-ec[2])];
       if(q0<0||q1<0||q2<0||q3<0)continue;
       if(f0<0)idx.push(q0,q1,q2,q0,q2,q3);else idx.push(q0,q2,q1,q0,q3,q2)}}
+  // soften the glow values over the surface: around the inside corners of a face's outline the glow band then curves
+  // evenly instead of stepping from vertex to vertex (a few passes of neighbour averaging, about a third of a cell wide)
+  {const sum=new Float32Array(nv*2),cnt=new Float32Array(nv),tri=idx.length;
+    for(let it=0;it<Math.round(.35/h*1.5);it++){sum.fill(0);cnt.fill(0);
+      for(let t=0;t<tri;t+=3)for(let e=0;e<3;e++){const p=idx[t+e],q=idx[t+(e+1)%3];
+        sum[p*2]+=fx[q*2];sum[p*2+1]+=fx[q*2+1];cnt[p]++;sum[q*2]+=fx[p*2];sum[q*2+1]+=fx[p*2+1];cnt[q]++}
+      for(let v=0;v<nv;v++)if(cnt[v]){fx[v*2]=fx[v*2]*.5+sum[v*2]/cnt[v]*.5;fx[v*2+1]=Math.min(fx[v*2+1],fx[v*2+1]*.5+sum[v*2+1]/cnt[v]*.5)}}} // the rim switch only fades out earlier, never lights a crease
   return{pos,nor,fx,idx:Uint32Array.from(idx)};
 }
 
