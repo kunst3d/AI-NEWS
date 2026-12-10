@@ -965,7 +965,7 @@ const sparkMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blend
 sparkMat.userData.shared=true;
 /* trail: a freed arrow's tail leaves small twinkling yellow stars along the way it slides (the stars of a finished side).
    One fixed pool on the shape, animated on the GPU: sliding only writes a few new slots, nothing is stepped per frame */
-const TN=600,TLIFE=.65,trP=new Float32Array(TN*3),trN=new Float32Array(TN*3),trB=new Float32Array(TN*2),trG=new THREE.BufferGeometry();
+const TN=1000,TLIFE=.7,trP=new Float32Array(TN*3),trN=new Float32Array(TN*3),trB=new Float32Array(TN*2),trG=new THREE.BufferGeometry();
 for(let i=0;i<TN;i++)trB[i*2]=-1e9;
 trG.setAttribute('position',new THREE.BufferAttribute(trP,3));trG.setAttribute('aN',new THREE.BufferAttribute(trN,3));trG.setAttribute('aB',new THREE.BufferAttribute(trB,2));
 const trMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uT:{value:0},uPr:{value:renderer.getPixelRatio()},uS:{value:1}},
@@ -1022,7 +1022,7 @@ function tap(A){
     tween(dur,k=>{
       const t=k*dur,s=v0*t+.5*ac*t*t,g=Math.min(1,t/.12);redraw(A,s,s+A.base.L-A.pb*Math.max(0,1-t/.1));
       A.mat.color.copy(c0).lerp(GOLD,g);A.mat.emissive.copy(GLOW).multiplyScalar(1.6*g);A.mat.opacity=1-clamp((s-sF)/(sEnd-sF),0,1);
-      const sT=Math.min(s,A.edgeS);if(sT-ts>10*TSP)ts=sT-10*TSP;for(;ts+TSP<=sT;){ts+=TSP;const q=windowPts(A.ext,ts,ts)[0];trailAt(q.p,q.n)}
+      if(s-ts>20*TSP)ts=s-20*TSP;for(;ts+TSP<=s;){ts+=TSP;const q=windowPts(A.ext,ts,ts)[0];trailAt(q.p,q.n)} // the trail follows the tail all the way, out past the shape too
     },()=>dropArrow(A));
     removeArrow(A);
   }else{
