@@ -246,24 +246,50 @@ const shTri=(L,a)=>[[0,0,0,L,a,a],[0,0,0,a,L,a],[0,0,0,a,a,L]];                 
 const shJack=(L,a)=>{const m=(L-a)/2;return[[0,m,m,L,m+a,m+a],[m,0,m,m+a,L,m+a],[m,m,0,m+a,m+a,L]]}; // a cross in all three directions
 const shZ=(w,L,a,d)=>[[0,0,0,w,a,d],[w-a,0,0,w,L,d],[w-a,L-a,0,2*w-a,L,d]];                         // zigzag
 const shU=(L,H,a,d)=>[[0,0,0,a,H,d],[L-a,0,0,L,H,d],[0,0,0,L,a,d]];                              // a cup
+// lopsided variants: every arm, leg or bar its own length
+const shL2=(X,Y,a,d)=>[[0,0,0,X,a,d],[0,0,0,a,Y,d]];
+const shT2=(W,H,a,b,o,d)=>[[0,H-a,0,W,H,d],[o,0,0,o+b,H,d]];                                          // top bar W, stem b wide at offset o
+const shPlus=(l,r,u,dn,a,d)=>[[0,dn,0,l+a+r,dn+a,d],[l,0,0,l+a,dn+a+u,d]];                            // a cross, arms left/right/up/down
+const shJack2=(A,a)=>{const [x0,x1,y0,y1,z0,z1]=A;return[[0,y0,z0,x0+a+x1,y0+a,z0+a],[x0,0,z0,x0+a,y0+a+y1,z0+a],[x0,y0,0,x0+a,y0+a,z0+a+z1]]};
+const shTri2=(X,Y,Z,a)=>[[0,0,0,X,a,a],[0,0,0,a,Y,a],[0,0,0,a,a,Z]];
+const shH=(W,H,a,b,y,d)=>[[0,0,0,a,H,d],[W-a,0,0,W,H,d],[0,y,0,W,y+b,d]];                             // two posts and a crossbar at height y
+const shHook=(W,H,h,a,d)=>[[0,0,0,a,H,d],[0,0,0,W,a,d],[W-a,0,0,W,h,d]];                              // a hook: one tall leg, one short
 const LV=[
   ['Aquecimento',shBox(6,6,6),8,0],['Letra L',shL(10,5,5),10,0],['Ponte',shArch(12,9,4,5),11,1],['Cubo',shBox(9,9,9),12,1],
   ['Escada',shStair(9,3,4),12,1],['Torre T',shT(13,5,6),13,2],['Pirâmide',shPyr(3,3,3),14,2],['Cruz',shX(14,6,6),14,2],
   ['Três braços',shTri(13,5),15,2],
   // super hard: fine grids covered by long arrows
   ['Zigue-zague',shZ(16,24,8,8),24,3],['Estrela 3D',shJack(25,9),26,3],['Labirinto neon',shBox(25,25,25),28,3]];
-// procedural shapes, all super hard: F scales each axis 1.48-1.6x
-const SHAPES=[
-  (r,z)=>['Cubo',(n=>shBox(n,n,n))(z(r(14,17)))],(r,z)=>['Prisma',shBox(z(r(14,18)),z(r(11,15)),z(r(12,16)))],(r,z)=>['L gigante',shL(z(r(15,18)),z(r(5,7)),z(r(5,7)))],
-  (r,z)=>{const a=z(r(5,6));return['Torre T',shT(a+2*z(5),a,z(r(5,7)))]},(r,z)=>{const a=z(r(5,6));return['Cruz',shX(a+2*z(5),a,z(r(5,7)))]},
-  (r,z)=>['Escada',shStair(z(r(10,13)),z(r(4,5)),3)],(r,z)=>['Ponte',shArch(z(r(14,17)),z(r(10,12)),z(r(4,5)),z(r(5,7)))],(r,z)=>['Pirâmide',shPyr(z(3),z(3),3)],
-  (r,z)=>['Três braços',shTri(z(r(15,17)),z(r(5,6)))],(r,z)=>{const a=z(5);return['Estrela 3D',shJack(a+2*z(5),a)]},(r,z)=>['Zigue-zague',shZ(z(r(9,10)),z(r(14,16)),z(5),z(r(5,6)))],
-  (r,z)=>['Copo',shU(z(r(14,17)),z(r(12,14)),z(r(4,5)),z(r(5,7)))]];
+// procedural shapes, all super hard: F scales each axis 1.48-1.6x. Each kind comes with its own random proportions,
+// and the kinds are dealt like a shuffled deck, so the same kind never comes back within the next several levels
+const KINDS=[
+  ['Cubo',(r,z)=>(n=>shBox(n,n,n))(z(r(14,17)))],
+  ['Prisma',(r,z)=>shBox(z(r(14,19)),z(r(9,15)),z(r(10,16)))],
+  ['L gigante',(r,z)=>shL2(z(r(12,20)),z(r(12,20)),z(r(5,7)),z(r(5,7)))],
+  ['Torre T',(r,z)=>{const a=z(r(4,6)),b=z(r(4,6)),W=b+2*z(r(4,6)),o=r(0,1)?(W-b)>>1:r(0,W-b);return shT2(W,a+z(r(9,14)),a,b,o,z(r(5,7)))}],
+  ['Cruz',(r,z)=>shPlus(z(r(3,8)),z(r(3,8)),z(r(3,8)),z(r(3,8)),z(r(5,6)),z(r(5,7)))],
+  ['Escada',(r,z)=>shStair(z(r(9,14)),z(r(3,5)),r(3,4))],
+  ['Ponte',(r,z)=>{const a=z(r(4,5));return shArch(z(r(13,18)),z(r(9,13)),a,z(r(5,7)))}],
+  ['Pirâmide',(r,z)=>shPyr(z(r(2,3)),z(r(2,4)),3)],
+  ['Três braços',(r,z)=>shTri2(z(r(11,18)),z(r(11,18)),z(r(11,18)),z(r(5,6)))],
+  ['Estrela 3D',(r,z)=>shJack2([0,0,0,0,0,0].map(()=>z(r(3,7))),z(r(5,6)))],
+  ['Zigue-zague',(r,z)=>shZ(z(r(8,11)),z(r(13,17)),z(r(4,5)),z(r(5,6)))],
+  ['Copo',(r,z)=>shU(z(r(13,17)),z(r(11,15)),z(r(4,5)),z(r(5,7)))],
+  ['Letra H',(r,z)=>{const a=z(r(4,5)),H=z(r(12,16)),b=z(r(4,5));return shH(a*2+z(r(5,8)),H,a,b,r(a,H-a-b),z(r(5,7)))}],
+  ['Gancho',(r,z)=>{const a=z(r(4,5)),H=z(r(13,17));return shHook(z(r(11,15)),H,Math.max(2*a,H-z(r(5,8))),a,z(r(5,7)))}]];
+const LVKIND=['Cubo','L gigante','Ponte','Cubo','Escada','Torre T','Pirâmide','Cruz','Três braços','Zigue-zague','Estrela 3D','Cubo'];
+// deck b: a shuffle of all kinds whose first few differ from the last few of deck b-1
+const decks=[];
+function deck(b){
+  while(decks.length<=b){const n=decks.length,prev=n?decks[n-1]:[...KINDS.keys()].filter(k=>KINDS[k][0]===LVKIND[LVKIND.length-1]),R=rng(n*7919+5);
+    let o;for(let t=0;t<50;t++){o=shuffle([...KINDS.keys()],R);const tail=prev.slice(-5);if(!o.slice(0,5).some(k=>tail.includes(k)))break}
+    decks.push(o)}
+  return decks[b]}
 function spec(i){
   if(i<LV.length)return LV[i];
-  const R=rng(i*977+13),ri=(a,b)=>a+Math.floor(R()*(b-a+1)),F=1.48+R()*.12,z=x=>Math.max(3,Math.round(x*F));
-  const [name,shape]=SHAPES[(i-LV.length+ri(0,SHAPES.length-1))%SHAPES.length](ri,z);
-  return[name,shape,26+ri(0,4),3];
+  const j=i-LV.length,R=rng(i*977+13),ri=(a,b)=>a+Math.floor(R()*(b-a+1)),F=1.48+R()*.12,z=x=>Math.max(3,Math.round(x*F));
+  const [name,make]=KINDS[deck(Math.floor(j/KINDS.length))[j%KINDS.length]];
+  return[name,make(ri,z),26+ri(0,4),3];
 }
 
 /* ---------- board: cells on the surface of a union of boxes ---------- */
@@ -890,10 +916,13 @@ function showGuide(A){
   const n=Math.max(1,Math.ceil((d1-d0)/GSP)),g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*9),3));g.setAttribute('aF',new THREE.BufferAttribute(new Float32Array(n*3),1));
   guide=new THREE.Mesh(g,guideMat);guide.renderOrder=6;guide.frustumCulled=false;pivot.add(guide);
-  gPath={P,d0,d1,n,t0:clock,s:Math.sqrt(Math.max(1,Math.max(...S)/12))};stepGuide();
-  tween(.2,k=>{guideMat.uniforms.uA.value=k});tone(740,.08,'sine',.05);buzz(8)}
+  gPath={A,P,d0,d1,n,t0:clock,w0:performance.now(),s:Math.sqrt(Math.max(1,Math.max(...S)/12))};stepGuide();
+  tone(740,.08,'sine',.05);buzz(8)}
 function stepGuide(){ // move every triangle a little further along the way; they fade in at the arrow and out past the edge
-  if(!guide)return;const {P,d0,d1,n,t0,s}=gPath,L=d1-d0,pos=guide.geometry.attributes.position.array,fa=guide.geometry.attributes.aF.array;
+  if(!guide)return;const age=(performance.now()-gPath.w0)/1000; // real seconds, whatever the frame rate
+  if(age>=3){hideGuide();return}
+  guideMat.uniforms.uA.value=Math.min(1,age/.2)*(age>2?1-(age-2):1); // in quickly, on screen 2 s, then a 1 s fade
+  const {P,d0,d1,n,t0,s}=gPath,L=d1-d0,pos=guide.geometry.attributes.position.array,fa=guide.geometry.attributes.aF.array;
   const w=.16*s,h=.28*s,up=RH*1.3+LIFT+.012,ph=((clock-t0)*1.1)%GSP;
   for(let j=0;j<n;j++){let u=j*GSP+ph;if(u>L)u-=n*GSP;const d=d0+Math.max(0,u);
     const a=windowPts(P,d,d)[0],b=windowPts(P,Math.min(P.L,d+.05),Math.min(P.L,d+.05))[0];
@@ -1109,6 +1138,7 @@ function removeArrow(A){A.alive=false;A.keys.forEach(k=>{grid.delete(k);const f=
   const c=$('#tab');c.classList.remove('bump');void c.offsetWidth;c.classList.add('bump');if(alive===0)win()}
 function tap(A){
   if(!A.alive||A.busy||!A.ready||state!=='play')return;
+  if(gPath&&gPath.A===A)hideGuide(); // its guide has done its job
   hideToast();A.head.getWorldPosition(wp);timerOn=true;
   if(zapMode){zap(A);return}
   const b=blocker(A);
@@ -1311,7 +1341,7 @@ cv.addEventListener('pointermove',e=>{
 });
 function up(e){
   if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
-  if(down){clearTimeout(down.lp);if(down.g){hideGuide();down.g=false;down.m=99}}
+  if(down){clearTimeout(down.lp);if(down.g){down.g=false;down.m=99}} // the guide stays on its own clock
   if(down&&e.type==='pointerup'&&down.m<12&&performance.now()-down.t<600){
     const A=pressed||pick(e.clientX,e.clientY);press(null);
     if(A)tap(A);else if(state==='play'){if(clock-lastEmpty<.35)recenter();lastEmpty=clock}
@@ -1340,7 +1370,7 @@ function frame(now){
   requestAnimationFrame(frame);
   // at most 60 frames a second (120 Hz screens would double the GPU work for no visible gain);
   // when nothing moves for a second, 30 frames a second are enough for the gentle float and the sparkles
-  const busy=clock<trEnd||rolling||pend.x||pend.y||ptrs.size||tw.length||pLive||vel.x||vel.y||shake>0||state==='home'||(zoom>.97&&pan.lengthSq()>1e-6);
+  const busy=!!guide||clock<trEnd||rolling||pend.x||pend.y||ptrs.size||tw.length||pLive||vel.x||vel.y||shake>0||state==='home'||(zoom>.97&&pan.lengthSq()>1e-6);
   {const g=now-rafT;rafT=now;if(g>0&&g<50)rafI+=(g-rafI)*.05}
   if(busy)lastBusy=now;const idle=now-lastBusy>1000;
   if(now-prev<(idle?31:rafI<10?15:0))return;
