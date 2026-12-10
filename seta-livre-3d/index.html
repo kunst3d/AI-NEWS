@@ -990,6 +990,10 @@ bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);envHook(sh);
   sh.vertexShader='attribute vec2 aFx;attribute float aReg;uniform float uDone[48];varying vec3 vOP,vON;varying vec2 vFx;varying float vDone;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvOP=position;vON=normal;vFx=aFx;vDone=aReg<0.?0.:uDone[int(aReg+.5)];');
   sh.fragmentShader='varying vec3 vOP,vON;varying vec2 vFx;varying float vDone;uniform vec3 uH,'+BC.join(',')+';uniform float uT;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
   vec3 P=vOP/uH;
+  // the colours drift slowly over the shape: the whole wash turns around the vertical axis (about a minute a turn),
+  // and a soft wave rolls the lilac-to-pink bands up and down across it
+  {float ga=uT*.105,cg=cos(ga),sg=sin(ga);P.xz=vec2(cg*P.x-sg*P.z,sg*P.x+cg*P.z);
+   P.y+=.17*sin(uT*.23+P.x*1.7+P.z*1.3)+.08*sin(uT*.37-P.x*2.3+P.y*1.9);}
   // lilac at the top, violet in the middle, pink at the bottom; magenta toward the right; a cyan glow near the top front edge; peach at the lower left
   vec3 col=P.y>0.?mix(uV,uL,smoothstep(0.,.9,P.y)):mix(uV,uP,smoothstep(0.,-.95,P.y));
   col=mix(col,uM,smoothstep(.2,1.,P.x)*.72);
