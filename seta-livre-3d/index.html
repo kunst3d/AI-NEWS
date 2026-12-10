@@ -739,6 +739,26 @@ function redraw(A,a,b){
   if(!rb){A.mesh.visible=A.head.visible=false;return}
   A.mesh.geometry=rb.g;placeHead(A,rb.end,a<1e-4);
 }
+/* guide: holding an arrow shows the way it would slide out, as a trail of glowing dots running toward the exit */
+const guideMat=new THREE.ShaderMaterial({uniforms:{uT:{value:0},uS:{value:.2},uH:{value:800},uA:{value:0}},transparent:true,depthWrite:false,
+  vertexShader:`attribute float aU;uniform float uT,uS,uH;varying float vB;
+    void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;
+      float w=fract(uT*1.6-aU*.22);vB=smoothstep(.55,1.,w);gl_PointSize=uS*(1.+.35*vB)*projectionMatrix[1][1]*uH*.5/max(.1,-mv.z);}`,
+  fragmentShader:`uniform float uA;varying float vB;
+    void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;
+      vec3 ink=vec3(.03,.005,.09),gold=vec3(1.5,1.05,.28)*(1.+.8*vB);
+      gl_FragColor=vec4(mix(ink,gold,smoothstep(.78,.6,d)),smoothstep(1.,.88,d)*uA);}`});
+let guide=null;
+function showGuide(A){
+  hideGuide();const lane=board.ray(A.hd.p,A.t),P=A.ext,d0=A.base.L+.4,d1=Math.min(P.L,A.base.L+lane.length+.5+1.4),pos=[],u=[];
+  const up=RH*2.6+LIFT;let j=0;
+  for(let d=d0;d<=d1;d+=.42,j++){const q=windowPts(P,d,d)[0];pos.push(q.p.x+q.n.x*up,q.p.y+q.n.y*up,q.p.z+q.n.z*up);u.push(j)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('aU',new THREE.Float32BufferAttribute(u,1));
+  guide=new THREE.Points(g,guideMat);guide.renderOrder=6;guide.frustumCulled=false;pivot.add(guide);
+  guideMat.uniforms.uS.value=RW*2.6;guideMat.uniforms.uH.value=renderer.domElement.height;
+  tween(.2,k=>{guideMat.uniforms.uA.value=k});tone(740,.08,'sine',.05);buzz(8)}
+function hideGuide(){if(!guide)return;pivot.remove(guide);guide.geometry.dispose();guide=null;guideMat.uniforms.uA.value=0}
+
 /* resting arrows are drawn together as one mesh (one draw call instead of two per arrow);
    an arrow leaves the batch while it animates or is highlighted, and is drawn on its own */
 let batch=null;
@@ -768,7 +788,7 @@ function setB(A,on,quiet){ // put an arrow into the batch (on) or take it out to
 }
 function dropArrow(A){pivot.remove(A.mesh,A.head);A.mesh.geometry.dispose();if(A.cgeo)A.cgeo.dispose();A.mat.dispose()}
 function clearLevel(){
-  dropBatch();for(const A of arrows)dropArrow(A);
+  hideGuide();dropBatch();for(const A of arrows)dropArrow(A);
   if(body){pivot.remove(body);body.geometry.dispose()}
   for(const m of decals){pivot.remove(m);m.geometry.dispose();if(!m.material.userData.shared)m.material.dispose()}decals.length=0;BU.uDone.value.fill(0);
   arrows=[];grid.clear();tw.length=0;
@@ -966,7 +986,7 @@ function win(){
 // turn the shape so the arrow's side faces the camera (seen a little from above), zoom in and centre its head
 function focusOn(A){
   vel.x=vel.y=0;const q0=pivot.quaternion.clone(),z0=zoom,p0=pan.clone();
-  const n=new V3(...A.hd.n).applyQuaternion(q0),qT=new THREE.Quaternion().setFromUnitVectors(n,new V3(0,.28,1).normalize()).multiply(q0);
+  const n=new V3(...A.hd.n).applyQuaternion(q0),qT=new THREE.Quaternion().setFromUnitVectors(n,new V3(0,.28,1).normalize()).multiply(q0);unroll(qT,1);
   const hw=A.head.position.clone().applyQuaternion(qT),z1=Math.min(zoom,.72),p1=new V3(-hw.x,-hw.y,0);
   if(p1.length()>radius*1.1)p1.setLength(radius*1.1);
   tween(.7,k=>{const e=eOutCubic(k);pivot.quaternion.slerpQuaternions(q0,qT,e);zoom=z0+(z1-z0)*e;pan.lerpVectors(p0,p1,e)})}
@@ -1036,6 +1056,12 @@ function zoomAt(nz,x0,y0,x1,y1){
   camAt(zoom);const a=onPlane(x0,y0,zA);zoom=nz;camAt(zoom);const b=onPlane(x1,y1,zB);
   if(a&&b){pan.add(zB.sub(zA));pan.z=0;const m=radius*1.1;if(pan.length()>m)pan.setLength(m)}}
 const midPt=()=>{const [a,b]=[...ptrs.values()];return{x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+// straight views: the angle (about the view axis) that would stand the shape's most upright-looking axis straight up on screen
+const AXES=[new V3(1,0,0),new V3(0,1,0),new V3(0,0,1)],AZ=new V3(0,0,1),tv=new V3(),qr=new THREE.Quaternion();let rolling=false;
+function rollErr(q){let best=0,bm=9;
+  for(const a of AXES){tv.copy(a).applyQuaternion(q);for(const s of[1,-1]){const x=tv.x*s,y=tv.y*s;if(x*x+y*y<.12)continue;const f=Math.atan2(x,y);if(Math.abs(f)<bm){bm=Math.abs(f);best=f}}}
+  return best}
+function unroll(q,amt){const f=rollErr(q)*amt;if(Math.abs(f)>1e-5)q.premultiply(qr.setFromAxisAngle(AZ,f));return Math.abs(f)}
 function rot(dx,dy){qa.setFromAxisAngle(AY,dx*.0085);qb.setFromAxisAngle(AXv,dy*.0085);pivot.quaternion.premultiply(qa).premultiply(qb)}
 const pd=()=>{const [a,b]=[...ptrs.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
 const pang=()=>{const [a,b]=[...ptrs.values()];return Math.atan2(b.y-a.y,b.x-a.x)};
@@ -1066,8 +1092,9 @@ function press(A){const o=pressed;if(o&&o!==A&&o.alive&&!o.busy)o.mat.emissive.c
 cv.addEventListener('pointerdown',e=>{
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});vel.x=vel.y=0;
-  if(ptrs.size===1){down={x:e.clientX,y:e.clientY,t:performance.now(),m:0};if(state==='play')press(pick(e.clientX,e.clientY))}
-  else if(ptrs.size===2){down=null;press(null);pinch0=pd();zoom0=zoom;ang0=pang();mid0=midPt()}
+  if(ptrs.size===1){down={x:e.clientX,y:e.clientY,t:performance.now(),m:0};if(state==='play'){const A=pick(e.clientX,e.clientY);press(A);
+    if(A){const d=down;d.lp=setTimeout(()=>{if(down===d&&d.m<8&&state==='play'&&A.alive&&!A.busy&&A.ready){d.g=true;showGuide(A)}},500)}}}
+  else if(ptrs.size===2){if(down)clearTimeout(down.lp);down=null;press(null);pinch0=pd();zoom0=zoom;ang0=pang();mid0=midPt()}
 });
 cv.addEventListener('pointermove',e=>{
   const p=ptrs.get(e.pointerId);if(!p)return;
@@ -1079,6 +1106,7 @@ cv.addEventListener('pointermove',e=>{
 });
 function up(e){
   if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
+  if(down){clearTimeout(down.lp);if(down.g){hideGuide();down.g=false;down.m=99}}
   if(down&&e.type==='pointerup'&&down.m<12&&performance.now()-down.t<600){
     const A=pressed||pick(e.clientX,e.clientY);press(null);
     if(A)tap(A);else if(state==='play'){if(clock-lastEmpty<.35)recenter();lastEmpty=clock}
@@ -1107,7 +1135,7 @@ function frame(now){
   requestAnimationFrame(frame);
   // at most 60 frames a second (120 Hz screens would double the GPU work for no visible gain);
   // when nothing moves for a second, 30 frames a second are enough for the gentle float and the sparkles
-  const busy=ptrs.size||tw.length||pLive||vel.x||vel.y||shake>0||state==='home'||(zoom>.97&&pan.lengthSq()>1e-6);
+  const busy=rolling||ptrs.size||tw.length||pLive||vel.x||vel.y||shake>0||state==='home'||(zoom>.97&&pan.lengthSq()>1e-6);
   if(busy)lastBusy=now;const idle=now-lastBusy>1000;
   if(now-prev<(idle?31:15))return;
   const raw=(now-prev)/1000,dt=Math.min(.05,raw);prev=now;clock+=dt;if(!idle&&!wasIdle)adapt(raw);wasIdle=idle;
@@ -1119,11 +1147,12 @@ function frame(now){
   }
   if(!ptrs.size&&(vel.x||vel.y)){rot(vel.x,vel.y);vel.x*=.9;vel.y*=.9;if(Math.abs(vel.x)+Math.abs(vel.y)<.05)vel.x=vel.y=0}
   if(state==='home'){qa.setFromAxisAngle(AY,dt*.3);pivot.quaternion.premultiply(qa)}
+  {const k=state==='pause'?0:ptrs.size===0?6:ptrs.size===1?1.8:0;rolling=k>0&&unroll(pivot.quaternion,1-Math.exp(-k*dt))>2e-4}
   if(!ptrs.size&&zoom>.97&&pan.lengthSq()>1e-6)pan.multiplyScalar(Math.pow(.02,dt)); // zoomed back out: drift to the centre
   pivot.position.set(pan.x,pan.y+Math.sin(clock*1.1)*.06*psz,0);
   camera.position.set(0,radius*.08,baseDist*zoom);camera.lookAt(0,0,0);
   if(shake>0){shake=Math.max(0,shake-dt);const s=shake*.4*psz;camera.position.x+=(Math.random()-.5)*s;camera.position.y+=(Math.random()-.5)*s}
-  BU.uT.value=clock;sparkMat.uniforms.uT.value=clock;
+  BU.uT.value=clock;sparkMat.uniforms.uT.value=clock;guideMat.uniforms.uT.value=clock;
   {const pu=.55+.45*Math.sin(clock*5);for(const A of arrows)if(A.alive&&!A.busy&&A.mat.userData.hit&&A!==pressed)A.mat.emissive.copy(A.mat.userData.em).multiplyScalar(pu)}
   stepParticles(dt);render();
 }
