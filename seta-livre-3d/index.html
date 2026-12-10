@@ -6,6 +6,13 @@
 <title>Seta Livre 3D</title>
 <meta name="claude:search" content="Jogo de quebra-cabeça 3D para celular: formas holográficas neon (cubos, L, T, cruzes, escadas) cobertas de setas finas que fazem curvas e dobram as arestas. Toque numa seta e ela desliza pelo caminho e sai pela borda se nada estiver na frente; limpe todas antes do tempo acabar. HUD de vidro neon com moedas, nível, cronômetro, quatro corações e power-ups de dica, mais tempo e blaster. Gênero arrow puzzle / labirinto de setas em cubo.">
 <meta name="theme-color" content="#4a6be0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Seta Livre">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap" rel="stylesheet">
 <style>
@@ -1007,9 +1014,10 @@ function tap(A){
     combo=clock-lastT<1.4?combo+1:1;lastT=clock;
     sfx.fly(combo);buzz(12);if(combo>1)popText(wp,'Combo x'+combo);
     emit(wp,'#ffe27a',7,2,.35,0,.22);emit(wp,'#ffc93c',7,2.4,.45,0,.26);
-    // every arrow leaves with the same motion (start speed, acceleration), whatever its length; it is gone once its tail clears the edge
-    setB(A,false);const sc=Math.sqrt(psz),v0=5*sc,ac=55*sc,tAt=x=>(Math.sqrt(v0*v0+2*ac*x)-v0)/ac;
-    const sEnd=Math.min(A.ext.L-A.base.L,A.edgeS+.8),sF=Math.max(A.edgeS-A.base.L,sEnd-5),dur=tAt(sEnd),c0=A.mat.color.clone();A.mat.transparent=true;
+    // every arrow leaves with the same motion (start speed, acceleration), whatever its length; it stays fully visible along its
+    // whole way and only fades once its tail has left the shape, out in the open
+    setB(A,false);const sc=Math.sqrt(psz),v0=6*sc,ac=38*sc,tAt=x=>(Math.sqrt(v0*v0+2*ac*x)-v0)/ac;
+    const sF=A.edgeS,sEnd=Math.min(A.ext.L-A.base.L,A.edgeS+radius*1.2+3),dur=tAt(sEnd),c0=A.mat.color.clone();A.mat.transparent=true;
     let ts=-TSP;
     tween(dur,k=>{
       const t=k*dur,s=v0*t+.5*ac*t*t,g=Math.min(1,t/.12);redraw(A,s,s+A.base.L-A.pb*Math.max(0,1-t/.1));
@@ -1258,6 +1266,8 @@ function frame(now){
 homeInfo();document.body.classList.add('hidden-ui');
 addEventListener('visibilitychange',()=>{if(document.hidden)saveRun()});addEventListener('pagehide',saveRun);
 fit();openHome();requestAnimationFrame(frame);
+// installed as an app (served from a web host): the service worker keeps it up to date and playable offline
+try{if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
 </script>
 </body>
