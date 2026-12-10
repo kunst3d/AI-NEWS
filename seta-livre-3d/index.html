@@ -608,12 +608,21 @@ function freeScore(B,arr){
 // body mesh for a shape: surface nets on the distance field of the rounded boxes, vertices pulled onto the exact surface
 function bevel(S){return clamp(.1+Math.max(...S)*.025,.17,.3)}
 function boxesOf(shape,S,BR){const half=S.map(v=>v/2);return shape.map(b=>({c:[0,1,2].map(a=>(b[a]+b[a+3])/2-half[a]),I:[0,1,2].map(a=>(b[a+3]-b[a])/2-BR)}))}
-function sdfOf(PB,BR){return(x,y,z)=>{let m=1e9;
-  for(const B of PB){const qx=Math.abs(x-B.c[0])-B.I[0],qy=Math.abs(y-B.c[1])-B.I[1],qz=Math.abs(z-B.c[2])-B.I[2];
-    const d=Math.hypot(Math.max(qx,0),Math.max(qy,0),Math.max(qz,0))+Math.min(Math.max(qx,qy,qz),0)-BR;if(d<m)m=d}
+// union of the rounded boxes. Inside corners, where two boxes meet at an angle, get a fillet of radius FR,
+// so the surface (and with it the normal) turns smoothly instead of folding sharply. Where two boxes share a flat side
+// their directions agree and nothing is blended, so flat sides stay perfectly flat
+function sdfOf(PB,BR,fil=true){const FR=fil?clamp(BR*.8,.14,.22):0;return(x,y,z)=>{let m=1e9,mx=0,my=0,mz=0;
+  for(const B of PB){const px=x-B.c[0],py=y-B.c[1],pz=z-B.c[2],qx=Math.abs(px)-B.I[0],qy=Math.abs(py)-B.I[1],qz=Math.abs(pz)-B.I[2];
+    const ox=Math.max(qx,0),oy=Math.max(qy,0),oz=Math.max(qz,0),ol=Math.hypot(ox,oy,oz),mq=Math.max(qx,qy,qz),d=ol+Math.min(mq,0)-BR;
+    let gx,gy,gz;if(ol>1e-9){gx=Math.sign(px)*ox/ol;gy=Math.sign(py)*oy/ol;gz=Math.sign(pz)*oz/ol}
+    else{gx=gy=gz=0;if(mq===qx)gx=Math.sign(px);else if(mq===qy)gy=Math.sign(py);else gz=Math.sign(pz)}
+    if(m>=1e9){m=d;mx=gx;my=gy;mz=gz;continue}
+    const ux=Math.max(FR-m,0),uy=Math.max(FR-d,0);let r=Math.min(m,d);
+    if(FR>0&&ux>0&&uy>0){const c=mx*gx+my*gy+mz*gz,w=Math.max(0,1-c*c);if(w>0)r+=(Math.max(FR,r)-Math.hypot(ux,uy)-r)*w}
+    if(d<m){mx=gx;my=gy;mz=gz}m=r}
   return m}}
 function bodyData(shape){
-  const S=[0,1,2].map(a=>Math.max(...shape.map(b=>b[a+3]))),half=S.map(v=>v/2),BR=bevel(S),sdf=sdfOf(boxesOf(shape,S,BR),BR);
+  const S=[0,1,2].map(a=>Math.max(...shape.map(b=>b[a+3]))),half=S.map(v=>v/2),BR=bevel(S),sdf=sdfOf(boxesOf(shape,S,BR),BR),sdf0=sdfOf(boxesOf(shape,S,BR),BR,false);
   const mS=Math.max(...S),h=clamp(mS/84,.08,.18),lo=half.map(v=>-v-2*h),N=S.map(v=>Math.ceil((v+4*h)/h)+1),[nx,ny,nz]=N;
   const F=new Float32Array(nx*ny*nz),id=(i,j,k)=>i+nx*(j+ny*k);
   for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)F[id(i,j,k)]=sdf(lo[0]+i*h,lo[1]+j*h,lo[2]+k*h);
@@ -626,11 +635,13 @@ function bodyData(shape){
       sx+=C8[a][0]+(C8[b][0]-C8[a][0])*u;sy+=C8[a][1]+(C8[b][1]-C8[a][1])*u;sz+=C8[a][2]+(C8[b][2]-C8[a][2])*u;m++}
     VI[id(i,j,k)]=P.length/3;P.push(lo[0]+(i+sx/m)*h,lo[1]+(j+sy/m)*h,lo[2]+(k+sz/m)*h)}
   const nv=P.length/3,pos=new Float32Array(P),nor=new Float32Array(nv*3),fx=new Float32Array(nv*2),e=1e-3,g=[0,0,0];
-  const grad=(x,y,z)=>{g[0]=sdf(x+e,y,z)-sdf(x-e,y,z);g[1]=sdf(x,y+e,z)-sdf(x,y-e,z);g[2]=sdf(x,y,z+e)-sdf(x,y,z-e);const l=Math.hypot(...g)||1;g[0]/=l;g[1]/=l;g[2]/=l};
+  const grad=(x,y,z,f=sdf)=>{g[0]=f(x+e,y,z)-f(x-e,y,z);g[1]=f(x,y+e,z)-f(x,y-e,z);g[2]=f(x,y,z+e)-f(x,y,z-e);const l=Math.hypot(...g)||1;g[0]/=l;g[1]/=l;g[2]/=l};
   for(let v=0;v<nv;v++){let x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];
     for(let it=0;it<4;it++){const d=sdf(x,y,z);if(Math.abs(d)<1e-5)break;grad(x,y,z);x-=g[0]*d;y-=g[1]*d;z-=g[2]*d}
     grad(x,y,z);pos[v*3]=x;pos[v*3+1]=y;pos[v*3+2]=z;nor[v*3]=g[0];nor[v*3+1]=g[1];nor[v*3+2]=g[2];
-    const D=3*BR,dI=-sdf(x-g[0]*D,y-g[1]*D,z-g[2]*D),dO=sdf(x+g[0]*.4,y+g[1]*.4,z+g[2]*.4)/.4;
+    // the edge glow reads the shape without fillets (from the nearest point on it), so inside corners stay dark as before
+    for(let it=0;it<4;it++){const d=sdf0(x,y,z);if(Math.abs(d)<1e-5)break;grad(x,y,z,sdf0);x-=g[0]*d;y-=g[1]*d;z-=g[2]*d}
+    grad(x,y,z,sdf0);const D=3*BR,dI=-sdf0(x-g[0]*D,y-g[1]*D,z-g[2]*D),dO=sdf0(x+g[0]*.4,y+g[1]*.4,z+g[2]*.4)/.4;
     const sm=(a,b,t)=>{t=clamp((t-a)/(b-a),0,1);return t*t*(3-2*t)};
     fx[v*2]=sm(D,BR,dI);fx[v*2+1]=sm(.72,.95,dO)} // x: warm glow near convex edges, y: 0 inside concave creases
   const idx=[];
@@ -691,16 +702,19 @@ const pivot=new THREE.Group();scene.add(pivot);
 {
   const pm=new THREE.PMREMGenerator(renderer),es=new THREE.Scene();
   const sg=new THREE.SphereGeometry(20,32,16),pos=sg.attributes.position,col=[];
-  const top=new THREE.Color('#bfe8ff'),mid=new THREE.Color('#d9a6ff'),bot=new THREE.Color('#ff9fb0');
+  // reflections in the game's own colours, halfway to white: light cyan above, lilac around, light magenta below
+  const top=new THREE.Color('#a9f6ff'),mid=new THREE.Color('#dcc2ff'),bot=new THREE.Color('#ffb3e8');
   for(let i=0;i<pos.count;i++){const y=pos.getY(i)/20,c=y>0?mid.clone().lerp(top,y):mid.clone().lerp(bot,-y);col.push(c.r,c.g,c.b)}
   sg.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
   es.add(new THREE.Mesh(sg,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide})));
   const box=(c,s,p)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(s[0],s[1]),new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(3),side:THREE.DoubleSide}));m.position.set(...p);m.lookAt(0,0,0);es.add(m)};
-  box('#ffffff',[10,5],[4,12,9]);box('#ff9be6',[8,8],[-14,2,4]);box('#8ff4ff',[8,10],[12,0,-8]);
+  box('#ffe98f',[11,6],[4,12,9]);box('#ffa9e3',[9,9],[-14,2,4]);box('#97f4ff',[9,11],[12,0,-8]); // light yellow, magenta and cyan panels
   scene.environment=pm.fromScene(es,.04).texture;
 }
-scene.add(new THREE.HemisphereLight(0xf0f6ff,0x8a4aa0,.55));
-const key=new THREE.DirectionalLight(0xfff4ea,.9);key.position.set(4,9,8);scene.add(key);
+scene.add(new THREE.HemisphereLight(0xc4f8ff,0xb05a9c,.55));
+// three lights in the game's yellow, magenta and cyan, each halfway to white
+const key=new THREE.DirectionalLight(0xffe98f,.75);key.position.set(4,9,8);scene.add(key);
+{const m=new THREE.DirectionalLight(0xffa9e3,.4);m.position.set(-9,2,5);scene.add(m);const c=new THREE.DirectionalLight(0x97f4ff,.4);c.position.set(9,-1,-4);scene.add(c)}
 // HDR bloom: the gold bevels are brighter than 1 and bleed light like neon tubes
 let composer=null,bloom=null,HDR=false;
 try{if(THREE.EffectComposer&&THREE.UnrealBloomPass&&THREE.GammaCorrectionShader){
@@ -726,7 +740,7 @@ function bodyGeo({pos,nor,fx,idx}){
 // holographic body: the gradient and the neon bevels are computed per pixel
 const BU={uH:{value:new V3()},uT:{value:0},uDone:{value:new Float32Array(48)}},BC=['uC','uL','uV','uP','uM','uO','uG'];
 BC.forEach(k=>BU[k]={value:new THREE.Color()});
-const bodyMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.4,metalness:0,envMapIntensity:.12});
+const bodyMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.42,metalness:0,envMapIntensity:.2});
 bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);
   sh.vertexShader='attribute vec2 aFx;attribute float aReg;uniform float uDone[48];varying vec3 vOP,vON;varying vec2 vFx;varying float vDone;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvOP=position;vON=normal;vFx=aFx;vDone=aReg<0.?0.:uDone[int(aReg+.5)];');
   sh.fragmentShader='varying vec3 vOP,vON;varying vec2 vFx;varying float vDone;uniform vec3 uH,'+BC.join(',')+';uniform float uT;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
