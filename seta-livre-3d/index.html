@@ -649,7 +649,9 @@ function ribbon(pts){
 }
 let HL=.4;
 function makeHead(g){const s=new THREE.Shape(),w=.23*g,b=-.03*g,h=.4*Math.min(g,1.12);HL=h;s.moveTo(-w,b);s.lineTo(w,b);s.lineTo(0,h);s.closePath();
-  return new THREE.ExtrudeGeometry(s,{depth:.036*g,bevelEnabled:true,bevelThickness:.014*g,bevelSize:.016*g,bevelSegments:2})}
+  return headNormals(new THREE.ExtrudeGeometry(s,{depth:.033*g,bevelEnabled:true,bevelThickness:.014*g,bevelSize:.016*g,bevelSegments:2}))}
+// the head's back wall sits where the line runs in: shade it like the top so the joint shows no light seam
+function headNormals(g){const N=g.attributes.normal;for(let i=0;i<N.count;i++)if(N.getY(i)<-.25){N.setXYZ(i,0,0,1)}N.needsUpdate=true;return g}
 let headGeo=makeHead(1);
 const INK='#24084a';
 const m4=new THREE.Matrix4();
@@ -659,12 +661,18 @@ function placeHead(A,e,rest){A.head.position.copy(e.p).addScaledVector(e.N,LIFT)
 const hM=new THREE.Matrix4(),hI=new THREE.Matrix4(),hq=new V3(),hw=new V3(),hc=new V3(),hn=new V3(),h1=new V3();
 function conformHead(A,e){
   const g=headGeo.clone(),P=g.attributes.position;hM.compose(A.head.position,A.head.quaternion,h1.set(1,1,1));hI.copy(hM).invert();
-  for(let i=0;i<P.count;i++){const x=P.getX(i),y=P.getY(i),z=P.getZ(i);
-    hq.copy(e.p).addScaledVector(e.B,x).addScaledVector(e.T,y);
+  // nearest point of the rounded shape under (x,y) of the head plane: hc on the inner box, hn the outward direction, returns the distance
+  const under=(x,y)=>{hq.copy(e.p).addScaledVector(e.B,x).addScaledVector(e.T,y);
     let bd=1e9;for(const B of PB){cl.set(clamp(hq.x,B.c[0]-B.I[0],B.c[0]+B.I[0]),clamp(hq.y,B.c[1]-B.I[1],B.c[1]+B.I[1]),clamp(hq.z,B.c[2]-B.I[2],B.c[2]+B.I[2]));const dd=cl.distanceToSquared(hq);if(dd<bd){bd=dd;hc.copy(cl)}}
-    hn.subVectors(hq,hc);const l=hn.length();if(l<1e-5)continue;hn.divideScalar(l);
+    hn.subVectors(hq,hc);const l=hn.length();if(l>1e-5)hn.divideScalar(l);return l};
+  // a head that points at an edge is shortened so its tip stops before the crest of the bevel and never peeks over to the other side
+  // and its front half lies flatter, so seen from behind the edge nothing of it rises over the shape's outline
+  // (the back half keeps its height to cover the end of the line)
+  let sy=1;for(;sy>.55;sy-=.03){under(0,HL*sy);if(hn.dot(e.N)>.96)break}
+  for(let i=0;i<P.count;i++){const y0=P.getY(i),x=P.getX(i),y=y0>0?y0*sy:y0,f=sy<1?clamp((y0/HL-.3)/.45,0,1):0,z=(P.getZ(i)+.014)*(1-.7*f)-.014;
+    const l=under(x,y);if(l<1e-5)continue;
     hw.copy(hc).addScaledVector(hn,BR+Math.min(l-BR,.12)*.35+LIFT+z).applyMatrix4(hI);P.setXYZ(i,hw.x,hw.y,hw.z)}
-  g.computeVertexNormals();return g;
+  g.computeVertexNormals();return headNormals(g);
 }
 
 /* ---------- particles ---------- */
@@ -739,25 +747,31 @@ function redraw(A,a,b){
   if(!rb){A.mesh.visible=A.head.visible=false;return}
   A.mesh.geometry=rb.g;placeHead(A,rb.end,a<1e-4);
 }
-/* guide: holding an arrow shows the way it would slide out, as a trail of glowing dots running toward the exit */
-const guideMat=new THREE.ShaderMaterial({uniforms:{uT:{value:0},uS:{value:.2},uH:{value:800},uA:{value:0}},transparent:true,depthWrite:false,
-  vertexShader:`attribute float aU;uniform float uT,uS,uH;varying float vB;
-    void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;
-      float w=fract(uT*1.6-aU*.22);vB=smoothstep(.55,1.,w);gl_PointSize=uS*(1.+.35*vB)*projectionMatrix[1][1]*uH*.5/max(.1,-mv.z);}`,
-  fragmentShader:`uniform float uA;varying float vB;
-    void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;
-      vec3 ink=vec3(.03,.005,.09),gold=vec3(1.5,1.05,.28)*(1.+.8*vB);
-      gl_FragColor=vec4(mix(ink,gold,smoothstep(.78,.6,d)),smoothstep(1.,.88,d)*uA);}`});
-let guide=null;
+/* guide: holding an arrow shows its way out as a conveyor of small glowing yellow triangles sliding toward the exit */
+const guideMat=new THREE.ShaderMaterial({uniforms:{uA:{value:0}},transparent:true,depthWrite:false,side:THREE.DoubleSide,
+  vertexShader:`attribute float aF;varying float vF;void main(){vF=aF;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform float uA;varying float vF;void main(){gl_FragColor=vec4(1.9,1.45,.32,vF*uA);}`});
+let guide=null,gPath=null;
+const GSP=.6,gq=new V3(),gt=new V3(),gb=new V3();
 function showGuide(A){
-  hideGuide();const lane=board.ray(A.hd.p,A.t),P=A.ext,d0=A.base.L+.4,d1=Math.min(P.L,A.base.L+lane.length+.5+1.4),pos=[],u=[];
-  const up=RH*2.6+LIFT;let j=0;
-  for(let d=d0;d<=d1;d+=.42,j++){const q=windowPts(P,d,d)[0];pos.push(q.p.x+q.n.x*up,q.p.y+q.n.y*up,q.p.z+q.n.z*up);u.push(j)}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('aU',new THREE.Float32BufferAttribute(u,1));
-  guide=new THREE.Points(g,guideMat);guide.renderOrder=6;guide.frustumCulled=false;pivot.add(guide);
-  guideMat.uniforms.uS.value=RW*2.6;guideMat.uniforms.uH.value=renderer.domElement.height;
+  hideGuide();const lane=board.ray(A.hd.p,A.t),P=A.ext,d0=A.base.L+.3,d1=Math.min(P.L,A.base.L+lane.length+.5+1.3);
+  const n=Math.max(1,Math.ceil((d1-d0)/GSP)),g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*9),3));g.setAttribute('aF',new THREE.BufferAttribute(new Float32Array(n*3),1));
+  guide=new THREE.Mesh(g,guideMat);guide.renderOrder=6;guide.frustumCulled=false;pivot.add(guide);
+  gPath={P,d0,d1,n,t0:clock,s:Math.sqrt(Math.max(1,Math.max(...S)/12))};stepGuide();
   tween(.2,k=>{guideMat.uniforms.uA.value=k});tone(740,.08,'sine',.05);buzz(8)}
-function hideGuide(){if(!guide)return;pivot.remove(guide);guide.geometry.dispose();guide=null;guideMat.uniforms.uA.value=0}
+function stepGuide(){ // move every triangle a little further along the way; they fade in at the arrow and out past the edge
+  if(!guide)return;const {P,d0,d1,n,t0,s}=gPath,L=d1-d0,pos=guide.geometry.attributes.position.array,fa=guide.geometry.attributes.aF.array;
+  const w=.16*s,h=.28*s,up=RH*1.3+LIFT+.012,ph=((clock-t0)*1.1)%GSP;
+  for(let j=0;j<n;j++){let u=j*GSP+ph;if(u>L)u-=n*GSP;const d=d0+Math.max(0,u);
+    const a=windowPts(P,d,d)[0],b=windowPts(P,Math.min(P.L,d+.05),Math.min(P.L,d+.05))[0];
+    gt.subVectors(b.p,a.p);if(gt.lengthSq()<1e-10)gt.set(...A_T(P,d));gt.normalize();gb.crossVectors(gt,a.n).normalize();gq.copy(a.p).addScaledVector(a.n,up);
+    const f=u<0?0:Math.min(1,u/.5)*Math.min(1,(L-u)/.7),o=j*9;
+    const v=[gq.clone().addScaledVector(gb,w).addScaledVector(gt,-h*.35),gq.clone().addScaledVector(gb,-w).addScaledVector(gt,-h*.35),gq.clone().addScaledVector(gt,h*.65)];
+    v.forEach((p,k)=>{pos[o+k*3]=p.x;pos[o+k*3+1]=p.y;pos[o+k*3+2]=p.z;fa[j*3+k]=Math.max(0,f)})}
+  guide.geometry.attributes.position.needsUpdate=true;guide.geometry.attributes.aF.needsUpdate=true}
+const A_T=(P,d)=>{const i=Math.max(1,P.s.findIndex(x=>x>=d));const t=P.p[Math.min(i,P.p.length-1)].clone().sub(P.p[i-1]);return[t.x,t.y,t.z]};
+function hideGuide(){if(!guide)return;pivot.remove(guide);guide.geometry.dispose();guide=null;gPath=null;guideMat.uniforms.uA.value=0}
 
 /* resting arrows are drawn together as one mesh (one draw call instead of two per arrow);
    an arrow leaves the batch while it animates or is highlighted, and is drawn on its own */
@@ -985,7 +999,7 @@ function win(){
 }
 // turn the shape so the arrow's side faces the camera (seen a little from above), zoom in and centre its head
 function focusOn(A){
-  vel.x=vel.y=0;const q0=pivot.quaternion.clone(),z0=zoom,p0=pan.clone();
+  vel.x=vel.y=pend.x=pend.y=0;const q0=pivot.quaternion.clone(),z0=zoom,p0=pan.clone();
   const n=new V3(...A.hd.n).applyQuaternion(q0),qT=new THREE.Quaternion().setFromUnitVectors(n,new V3(0,.28,1).normalize()).multiply(q0);unroll(qT,1);
   const hw=A.head.position.clone().applyQuaternion(qT),z1=Math.min(zoom,.72),p1=new V3(-hw.x,-hw.y,0);
   if(p1.length()>radius*1.1)p1.setLength(radius*1.1);
@@ -1042,7 +1056,7 @@ $('#bRetry').onclick=()=>startLevel(lvl);
 function recenter(){const q0=pivot.quaternion.clone(),z0=zoom,p0=pan.clone();tween(.5,k=>{const e=eOutCubic(k);pivot.quaternion.slerpQuaternions(q0,qDef,e);zoom=z0+(1-z0)*e;pan.copy(p0).multiplyScalar(1-e)})}
 
 /* ---------- input: drag to rotate, pinch to zoom, tap an arrow ---------- */
-const ptrs=new Map(),vel={x:0,y:0},ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+const ptrs=new Map(),vel={x:0,y:0},pend={x:0,y:0},ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
 const AY=new V3(0,1,0),AXv=new V3(1,0,0),qa=new THREE.Quaternion(),qb=new THREE.Quaternion();
 let down=null,pinch0=0,zoom0=1,ang0=0,mid0=null;const VZ=new V3();
 // zoom toward a point on screen: the spot under the fingers stays under the fingers (moving both fingers also pans)
@@ -1062,7 +1076,11 @@ function rollErr(q){let best=0,bm=9;
   for(const a of AXES){tv.copy(a).applyQuaternion(q);for(const s of[1,-1]){const x=tv.x*s,y=tv.y*s;if(x*x+y*y<.12)continue;const f=Math.atan2(x,y);if(Math.abs(f)<bm){bm=Math.abs(f);best=f}}}
   return best}
 function unroll(q,amt){const f=rollErr(q)*amt;if(Math.abs(f)>1e-5)q.premultiply(qr.setFromAxisAngle(AZ,f));return Math.abs(f)}
-function rot(dx,dy){qa.setFromAxisAngle(AY,dx*.0085);qb.setFromAxisAngle(AXv,dy*.0085);pivot.quaternion.premultiply(qa).premultiply(qb)}
+// sideways drags spin the shape around its own most upright axis (a turntable), so turning it never tilts it;
+// up/down drags tip it toward or away from the camera, which keeps that axis upright on screen too
+const yawAx=new V3();
+function upAxis(){let b=.55;yawAx.copy(AY);for(const a of AXES){tv.copy(a).applyQuaternion(pivot.quaternion);if(tv.y<0)tv.negate();if(tv.y>b){b=tv.y;yawAx.copy(tv)}}return yawAx}
+function rot(dx,dy){qa.setFromAxisAngle(upAxis(),dx*.0085);qb.setFromAxisAngle(AXv,dy*.0085);pivot.quaternion.premultiply(qa).premultiply(qb)}
 const pd=()=>{const [a,b]=[...ptrs.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
 const pang=()=>{const [a,b]=[...ptrs.values()];return Math.atan2(b.y-a.y,b.x-a.x)};
 function twist(d){VZ.copy(camera.position).normalize();qa.setFromAxisAngle(VZ,-d);pivot.quaternion.premultiply(qa)}
@@ -1100,7 +1118,7 @@ cv.addEventListener('pointermove',e=>{
   const p=ptrs.get(e.pointerId);if(!p)return;
   const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
   if(state==='pause')return;
-  if(ptrs.size===1){if(down){down.m+=Math.abs(dx)+Math.abs(dy);if(down.m<8)return;press(null)}rot(dx,dy);vel.x=dx;vel.y=dy}
+  if(ptrs.size===1){if(down){down.m+=Math.abs(dx)+Math.abs(dy);if(down.m<8)return;press(null)}pend.x+=dx;pend.y+=dy}
   else if(ptrs.size===2){const m=midPt();if(!mid0)mid0=m;zoomAt(clamp(zoom0*pinch0/Math.max(20,pd()),.3,1.6),mid0.x,mid0.y,m.x,m.y);mid0=m;
     const a=pang();let d=a-ang0;d-=Math.round(d/(2*Math.PI))*2*Math.PI;ang0=a;twist(d)}
 });
@@ -1110,7 +1128,7 @@ function up(e){
   if(down&&e.type==='pointerup'&&down.m<12&&performance.now()-down.t<600){
     const A=pressed||pick(e.clientX,e.clientY);press(null);
     if(A)tap(A);else if(state==='play'){if(clock-lastEmpty<.35)recenter();lastEmpty=clock}
-    vel.x=vel.y=0;
+    vel.x=vel.y=pend.x=pend.y=0;
   }else press(null);
   down=null;
 }
@@ -1135,7 +1153,7 @@ function frame(now){
   requestAnimationFrame(frame);
   // at most 60 frames a second (120 Hz screens would double the GPU work for no visible gain);
   // when nothing moves for a second, 30 frames a second are enough for the gentle float and the sparkles
-  const busy=rolling||ptrs.size||tw.length||pLive||vel.x||vel.y||shake>0||state==='home'||(zoom>.97&&pan.lengthSq()>1e-6);
+  const busy=rolling||pend.x||pend.y||ptrs.size||tw.length||pLive||vel.x||vel.y||shake>0||state==='home'||(zoom>.97&&pan.lengthSq()>1e-6);
   if(busy)lastBusy=now;const idle=now-lastBusy>1000;
   if(now-prev<(idle?31:15))return;
   const raw=(now-prev)/1000,dt=Math.min(.05,raw);prev=now;clock+=dt;if(!idle&&!wasIdle)adapt(raw);wasIdle=idle;
@@ -1145,16 +1163,22 @@ function frame(now){
     if(s!==lastSec){lastSec=s;$('#time').textContent=fmt(timeLeft);$('#timer').classList.toggle('low',timeLeft<=10);if(timeLeft<=10&&timeLeft>0)tone(1200,.05,'square',.04)}
     if(timeLeft<=0)fail('Tempo esgotado!','O relógio zerou. Use o power-up de tempo quando estiver apertado.');
   }
-  if(!ptrs.size&&(vel.x||vel.y)){rot(vel.x,vel.y);vel.x*=.9;vel.y*=.9;if(Math.abs(vel.x)+Math.abs(vel.y)<.05)vel.x=vel.y=0}
+  // the finger's motion is eased in over a few frames (uneven touch events no longer jerk the shape), then glides out
+  {const f=dt*60;
+   if(Math.abs(pend.x)+Math.abs(pend.y)>.02){const k=1-Math.exp(-dt*26),ax=pend.x*k,ay=pend.y*k;pend.x-=ax;pend.y-=ay;rot(ax,ay);
+     if(ptrs.size){const w=1-Math.exp(-dt*14);vel.x+=(ax/f-vel.x)*w;vel.y+=(ay/f-vel.y)*w}}
+   else{pend.x=pend.y=0;if(ptrs.size){const d=Math.exp(-dt*14);vel.x*=d;vel.y*=d}}
+   if(!ptrs.size&&(vel.x||vel.y)){rot(vel.x*f,vel.y*f);const d=Math.pow(.93,f);vel.x*=d;vel.y*=d;if(Math.abs(vel.x)+Math.abs(vel.y)<.03)vel.x=vel.y=0}}
   if(state==='home'){qa.setFromAxisAngle(AY,dt*.3);pivot.quaternion.premultiply(qa)}
-  {const k=state==='pause'?0:ptrs.size===0?6:ptrs.size===1?1.8:0;rolling=k>0&&unroll(pivot.quaternion,1-Math.exp(-k*dt))>2e-4}
+  // a light settle after release, only for small tilts: a deliberate twist or an unusual angle stays as the player left it
+  {const f=state==='pause'||ptrs.size?0:Math.abs(rollErr(pivot.quaternion));rolling=f>.003&&f<.3&&unroll(pivot.quaternion,(1-Math.exp(-1.6*dt))*(1-f/.3))>1e-4}
   if(!ptrs.size&&zoom>.97&&pan.lengthSq()>1e-6)pan.multiplyScalar(Math.pow(.02,dt)); // zoomed back out: drift to the centre
-  pivot.position.set(pan.x,pan.y+Math.sin(clock*1.1)*.06*psz,0);
+  pivot.position.set(pan.x,pan.y,0);
   camera.position.set(0,radius*.08,baseDist*zoom);camera.lookAt(0,0,0);
   if(shake>0){shake=Math.max(0,shake-dt);const s=shake*.4*psz;camera.position.x+=(Math.random()-.5)*s;camera.position.y+=(Math.random()-.5)*s}
-  BU.uT.value=clock;sparkMat.uniforms.uT.value=clock;guideMat.uniforms.uT.value=clock;
+  BU.uT.value=clock;sparkMat.uniforms.uT.value=clock;
   {const pu=.55+.45*Math.sin(clock*5);for(const A of arrows)if(A.alive&&!A.busy&&A.mat.userData.hit&&A!==pressed)A.mat.emissive.copy(A.mat.userData.em).multiplyScalar(pu)}
-  stepParticles(dt);render();
+  stepGuide();stepParticles(dt);render();
 }
 homeInfo();document.body.classList.add('hidden-ui');
 fit();loadLevel(store.lv);requestAnimationFrame(frame);
