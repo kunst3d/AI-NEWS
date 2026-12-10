@@ -578,7 +578,7 @@ function generate(B,Lmax,R,d=0){const hard=d===3;
                 if(solvable()&&!(Y1&&!Y1.lane.length)&&!(!post.length&&!Y.lane.length))done=true;
                 else{if(Y1)arrows.splice(arrows.indexOf(Y1),1);[X.cells,X.t,X.lane,Y.cells,Y.t,Y.lane]=sv;occ.set(q,Y);pre.forEach(z=>occ.set(K(z.p),Y))}}}}}
         // turned around: the old tail becomes the head
-        const t2=n>1&&dirFrom(c[1],c[0]);
+        const t2=!done&&n>1&&dirFrom(c[1],c[0]); // only if the push above did not already change X (c is X's old cells)
         if(t2){const ln=B.ray(c[0].p,t2),ks=own(X);
           if(ln&&ln.length&&!ln.some(k=>ks.has(k))){const o0=X.cells,ot=X.t,ol=X.lane;X.cells=c.slice().reverse();X.t=t2;setLane(X);
             if(solvable())done=true;else{X.cells=o0;X.t=ot;X.lane=ol}}}
@@ -617,7 +617,11 @@ function generate(B,Lmax,R,d=0){const hard=d===3;
       }
   }
   arrows.sort((a,b)=>b.key-a.key);
-  return{arrows:arrows.map(a=>({cells:a.cells,t:a.t})),fill:occ.size/B.cells.size};
+  // last line of defence: every arrow a chain of neighbouring cells, no cell in two arrows; otherwise the board is thrown away
+  const seen=new Set();let okB=true;
+  for(const a of arrows){for(let i=0;i<a.cells.length&&okB;i++){const k=K(a.cells[i].p);if(seen.has(k))okB=false;seen.add(k);
+    if(i){const p=a.cells[i-1].p,q=a.cells[i].p;if(Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])>1.01)okB=false}}if(!okB)break}
+  return{arrows:arrows.map(a=>({cells:a.cells,t:a.t})),fill:okB?seen.size/B.cells.size:0};
 }
 
 // how easy a board is: share of arrows free at the start plus the average share free while it is solved one arrow at a time
