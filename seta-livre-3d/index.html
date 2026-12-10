@@ -214,6 +214,7 @@ html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Bal
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/GammaCorrectionShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/FXAAShader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
@@ -776,7 +777,7 @@ scene.add(new THREE.HemisphereLight(0xc4f8ff,0xb05a9c,.55));
 const key=new THREE.DirectionalLight(0xffe98f,.75);key.position.set(4,9,8);scene.add(key);
 {const m=new THREE.DirectionalLight(0xffa9e3,.4);m.position.set(-9,2,5);scene.add(m);const c=new THREE.DirectionalLight(0x97f4ff,.4);c.position.set(9,-1,-4);scene.add(c)}
 // HDR bloom: the gold bevels are brighter than 1 and bleed light like neon tubes
-let composer=null,bloom=null,HDR=false;
+let composer=null,bloom=null,HDR=false,fxaa=null;
 try{if(THREE.EffectComposer&&THREE.UnrealBloomPass&&THREE.GammaCorrectionShader){
   const gl2=renderer.capabilities.isWebGL2;HDR=gl2&&renderer.extensions.has('EXT_color_buffer_float');
   const RT=gl2&&THREE.WebGLMultisampleRenderTarget?THREE.WebGLMultisampleRenderTarget:THREE.WebGLRenderTarget;
@@ -787,6 +788,9 @@ try{if(THREE.EffectComposer&&THREE.UnrealBloomPass&&THREE.GammaCorrectionShader)
   bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.9,0,.76);composer.addPass(bloom);
   bloom.compositeMaterial.uniforms.bloomFactors.value=[.85,.85,.55,.28,.1]; // keep the glow close to the edges so the ink lines stay dark
   composer.addPass(new THREE.ShaderPass(THREE.GammaCorrectionShader));
+  // FXAA last, on the final colours: MSAA alone leaves steps where very bright rims meet dark lines (the HDR values are
+  // averaged before they are clipped) and when the resolution drops on a slow phone; one cheap full-screen pass smooths both
+  if(THREE.FXAAShader){fxaa=new THREE.ShaderPass(THREE.FXAAShader);composer.addPass(fxaa)}
 }}catch(e){composer=null}
 BG.uLin.value=composer?1:0;
 function render(){if(composer)composer.render();else renderer.render(scene,camera)}
@@ -800,7 +804,7 @@ function bodyGeo({pos,nor,fx,idx}){
 // holographic body: the gradient and the neon bevels are computed per pixel
 const BU={uH:{value:new V3()},uT:{value:0},uDone:{value:new Float32Array(48)}},BC=['uC','uL','uV','uP','uM','uO','uG'];
 BC.forEach(k=>BU[k]={value:new THREE.Color()});
-const bodyMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.42,metalness:0,envMapIntensity:.2});
+const bodyMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.42,metalness:0,envMapIntensity:.2});bodyMat.extensions={derivatives:true};
 bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);
   sh.vertexShader='attribute vec2 aFx;attribute float aReg;uniform float uDone[48];varying vec3 vOP,vON;varying vec2 vFx;varying float vDone;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvOP=position;vON=normal;vFx=aFx;vDone=aReg<0.?0.:uDone[int(aReg+.5)];');
   sh.fragmentShader='varying vec3 vOP,vON;varying vec2 vFx;varying float vDone;uniform vec3 uH,'+BC.join(',')+';uniform float uT;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
@@ -814,7 +818,8 @@ bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);
   col=mix(col,uO,smoothstep(.55,1.35,-P.y*.75-P.x*.55+P.z*.15)*.5);
   col=pow(max(col,vec3(0.)),vec3(2.2));
   vec3 an=abs(normalize(vON));
-  float edge=smoothstep(.03,.16,1.-max(max(an.x,an.y),an.z))*clamp(vFx.y,0.,1.);   // bevels of convex edges only
+  float eR=1.-max(max(an.x,an.y),an.z),eW=fwidth(eR)*.75;   // the rim's soft edge never gets thinner than about a pixel, so far away it stays a line instead of breaking into dashes
+  float edge=smoothstep(.03-eW,.16+eW,eR)*clamp(vFx.y,0.,1.);   // bevels of convex edges only
   float warm=pow(clamp(vFx.x,0.,1.),1.3);   // clamp: interpolation can dip just below 0 and pow() of a negative is NaN (black specks on phones)
   vec3 gold=pow(uG,vec3(2.2)),peach=pow(uO,vec3(2.2));
   float fr=pow(clamp(1.-abs(dot(normal,normalize(vViewPosition))),0.,1.),3.);
@@ -1118,7 +1123,7 @@ function fit(){
   for(let it=0;it<28;it++){const d=(lo+hi)/2;camera.position.set(0,radius*.08,d);camera.lookAt(0,0,0);camera.updateMatrixWorld();
     const ok=cs.every(c=>{pp.copy(c).project(camera);const x=(pp.x+1)/2*w,y=(1-pp.y)/2*h;return x>m&&x<w-m&&y>top&&y<bot});if(ok)hi=d;else lo=d}
   baseDist=hi;
-  if(composer)composer.setSize(w,h);BG.uAsp.value=w/h;BG.uCy.value=1-(top+bot)/2/h;
+  if(composer)composer.setSize(w,h);if(fxaa){const pr=renderer.getPixelRatio();fxaa.material.uniforms.resolution.value.set(1/(w*pr),1/(h*pr))}BG.uAsp.value=w/h;BG.uCy.value=1-(top+bot)/2/h;
 }
 
 /* ---------- gameplay ---------- */
