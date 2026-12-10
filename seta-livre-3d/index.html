@@ -190,6 +190,13 @@ html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Bal
 </div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/GammaCorrectionShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s),V3=THREE.Vector3;
@@ -212,7 +219,7 @@ const shuffle=(a,R)=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1)
 /* ---------- levels: boxes measured in surface cells ---------- */
 const DIFF=['Fácil','Médio','Difícil','Super difícil'];
 // holographic palettes: [top cyan, left/front pink, right violet, bottom gold, edge glow]
-const THEMES=[['#3fd9ff','#ff3fc8','#b04cff','#ff9a2e','#ff9f2a'],['#45e6ff','#ff4aa0','#7a5bff','#ffa83a','#ffa83a'],['#5cd8ff','#e04cff','#6f6cff','#ff8a4a','#ff9a50']];
+const THEMES=[['#1fd2ff','#ff2ccf','#8f3bff','#ff8424','#ffad2a'],['#2ee4ff','#ff3a9c','#6a4cff','#ff962e','#ffb230'],['#3ac6ff','#dd38ff','#5559ff','#ff7444','#ffa833']];
 const LV=[
   ['Aquecimento',[3,3,3],4,0],['Primeiro nó',[4,4,4],5,0],['Torre',[3,5,3],6,1],['Cubo',[5,5,5],7,1],
   ['Laje',[6,2,6],7,1],['Labirinto',[6,6,6],9,2],['Coluna',[4,7,4],9,2],['Cubo grande',[7,7,7],11,2],
@@ -292,10 +299,26 @@ function generate(B,Lmax,R){
 
 /* ---------- renderer & scene ---------- */
 const cv=$('#c');
-const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
-renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+const PR=Math.min(devicePixelRatio||1,2);renderer.setPixelRatio(PR);
+renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.NoToneMapping;
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(32,1,.1,400);
+// sky: blue → violet → pink → orange with a magenta glow behind the cube
+const bgCv=document.createElement('canvas'),bgTex=new THREE.CanvasTexture(bgCv);
+bgTex.encoding=THREE.sRGBEncoding;bgTex.generateMipmaps=false;bgTex.minFilter=THREE.LinearFilter;scene.background=bgTex;
+function paintBg(w,h,cy){
+  const W=bgCv.width=Math.max(64,Math.round(w/2)),H=bgCv.height=Math.max(64,Math.round(h/2)),g=bgCv.getContext('2d');cy*=H/h;
+  const L=g.createLinearGradient(0,0,0,H);
+  [[0,'#2c57d8'],[.22,'#4f5ae0'],[.42,'#8b55dc'],[.6,'#c85ccc'],[.8,'#f06ea6'],[1,'#ff9a6c']].forEach(([o,c])=>L.addColorStop(o,c));
+  g.setTransform(1,0,0,1,0,0);g.fillStyle=L;g.fillRect(0,0,W,H);
+  const blob=(cx,cy,rx,ry,stops)=>{g.setTransform(rx,0,0,ry,cx,cy);const r=g.createRadialGradient(0,0,0,0,0,1);stops.forEach(([o,c])=>r.addColorStop(o,c));
+    g.fillStyle=r;g.fillRect(-cx/rx,-cy/ry,W/rx,H/ry)};
+  blob(W*.5,cy,W*.78,H*.3,[[0,'rgba(255,120,220,.75)'],[.45,'rgba(240,100,220,.35)'],[1,'rgba(200,90,230,0)']]);
+  blob(W*.5,H*1.02,W*.8,H*.25,[[0,'rgba(255,180,110,.7)'],[1,'rgba(255,160,110,0)']]);
+  blob(W*.1,H*.12,W*.6,H*.22,[[0,'rgba(90,190,255,.55)'],[1,'rgba(90,190,255,0)']]);
+  blob(W*.5,H*.5,W*.9,H*.75,[[.6,'rgba(30,10,90,0)'],[1,'rgba(30,10,90,.3)']]);
+  g.setTransform(1,0,0,1,0,0);bgTex.needsUpdate=true;
+}
 const pivot=new THREE.Group();scene.add(pivot);
 {
   const pm=new THREE.PMREMGenerator(renderer),es=new THREE.Scene();
@@ -314,46 +337,56 @@ const key=new THREE.DirectionalLight(0xfff4ea,.9);key.position.set(4,9,8);scene.
 const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d'),r=g.createRadialGradient(128,128,0,128,128,128);
   r.addColorStop(0,'rgba(255,200,140,.95)');r.addColorStop(.32,'rgba(255,150,120,.6)');r.addColorStop(.55,'rgba(255,110,200,.3)');r.addColorStop(.8,'rgba(170,120,255,.1)');r.addColorStop(1,'rgba(150,120,255,0)');
   g.fillStyle=r;g.fillRect(0,0,256,256);return new THREE.CanvasTexture(c)})();
-const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.85}));scene.add(halo);
+const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.5}));scene.add(halo);
+// HDR bloom: the gold bevels are brighter than 1 and bleed light like neon tubes
+let composer=null,bloom=null,HDR=false;
+try{if(THREE.EffectComposer&&THREE.UnrealBloomPass&&THREE.GammaCorrectionShader){
+  const gl2=renderer.capabilities.isWebGL2;HDR=gl2&&renderer.extensions.has('EXT_color_buffer_float');
+  const RT=gl2&&THREE.WebGLMultisampleRenderTarget?THREE.WebGLMultisampleRenderTarget:THREE.WebGLRenderTarget;
+  const rt=new RT(8,8,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,type:HDR?THREE.HalfFloatType:THREE.UnsignedByteType});
+  if(rt.isWebGLMultisampleRenderTarget)rt.samples=4;
+  composer=new THREE.EffectComposer(renderer,rt);composer.setPixelRatio(PR);
+  composer.addPass(new THREE.RenderPass(scene,camera));
+  bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),1.05,0,.8);composer.addPass(bloom);
+  bloom.compositeMaterial.uniforms.bloomFactors.value=[1,.8,.42,.12,.03]; // keep the glow close to the edges so the ink lines stay dark
+  composer.addPass(new THREE.ShaderPass(THREE.GammaCorrectionShader));
+}}catch(e){composer=null}
+function render(){if(composer)composer.render();else renderer.render(scene,camera)}
 
-function bodyGeo(S,r,th){ // rounded box with a holographic vertex gradient and glowing bevels
-  const n=12,g=new THREE.BoxGeometry(2,2,2,n,n,n),p=g.attributes.position,nm=g.attributes.normal;
-  const H=S.map(v=>v/2),I=H.map(v=>v-r),C=th.map(lin),cols=[],v=new V3(),c=new V3(),d=new V3(),col=new THREE.Color(),tmp=new THREE.Color();
-  const sm=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+let BR=.3,BI=[1,1,1]; // bevel radius and the half size of the flat part of the box
+function bodyGeo(S,r){ // rounded box with exact normals
+  const n=18,g=new THREE.BoxGeometry(2,2,2,n,n,n),p=g.attributes.position,nm=g.attributes.normal;
+  const I=S.map(v=>v/2-r),v=new V3(),c=new V3(),d=new V3(),e=1-4*2/n; // the outer 4 segments of each side bend into the bevel
   for(let i=0;i<p.count;i++){
-    const t=[p.getX(i),p.getY(i),p.getZ(i)].map((u,a)=>{const s=Math.sign(u),q=Math.abs(u);return s*(q<=1/3+1e-6?I[a]*q*3:I[a]+(q-1/3)*1.5*r)});
+    const t=[p.getX(i),p.getY(i),p.getZ(i)].map((u,a)=>{const s=Math.sign(u),q=Math.abs(u);return s*(q<=e+1e-6?I[a]*q/e:I[a]+(q-e)/(1-e)*r)});
     v.set(...t);c.set(clamp(t[0],-I[0],I[0]),clamp(t[1],-I[1],I[1]),clamp(t[2],-I[2],I[2]));
-    d.subVectors(v,c).normalize();v.copy(c).addScaledVector(d,r);
+    d.subVectors(v,c);if(d.lengthSq()<1e-12)d.set(...[p.getX(i),p.getY(i),p.getZ(i)]);d.normalize();v.copy(c).addScaledVector(d,r);
     p.setXYZ(i,v.x,v.y,v.z);nm.setXYZ(i,d.x,d.y,d.z);
-    const X=v.x/H[0],Y=v.y/H[1],Z=v.z/H[2];
-    col.copy(C[1]).lerp(C[2],sm(-.1,1.2,X*.45-Y*.6-Z*.3)*.75);      // magenta → violet toward lower right
-    col.lerp(tmp.copy(C[0]),sm(-.05,.95,Y*.65-X*.5+Z*.25)*.95);       // cyan light from the top-left
-    col.lerp(tmp.copy(C[3]),sm(.3,1.1,-Y*.6-X*.55+Z*.25)*.85);       // orange glow at the lower left
-    if([0,1,2].filter(a=>Math.abs(v.getComponent(a))>I[a]+1e-4).length>=2)col.copy(C[4]);
-    cols.push(col.r,col.g,col.b);
   }
-  g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
-  return g;
+  g.computeBoundingSphere();return g;
 }
-const glowMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{c:{value:new THREE.Color('#ffb547')},s:{value:1}},
-  vertexShader:'varying vec3 vN;varying vec3 vV;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
-  fragmentShader:'uniform vec3 c;uniform float s;varying vec3 vN;varying vec3 vV;void main(){float f=pow(abs(dot(normalize(vN),normalize(vV))),2.4);gl_FragColor=vec4(c*f*s,f*s);}'});
-function addEdgeGlow(m,S,r,hex){ // soft neon tubes along the 12 edges and spheres at the corners
-  glowMat.uniforms.c.value.set(hex);
-  const H=S.map(v=>v/2),o=H.map(v=>v-r+r*.75),gr=.13+Math.max(...S)*.02;
-  for(let a=0;a<3;a++){const b=(a+1)%3,c=(a+2)%3;
-    for(const sb of[-1,1])for(const sc of[-1,1]){
-      const g=new THREE.Mesh(new THREE.CylinderGeometry(gr,gr,S[a]-2*r-gr*1.2,20,1,true),glowMat);
-      const p=[0,0,0];p[b]=sb*o[b];p[c]=sc*o[c];g.position.set(...p);
-      if(a===0)g.rotation.z=Math.PI/2;else if(a===2)g.rotation.x=Math.PI/2;m.add(g)}}
-  const sg=new THREE.SphereGeometry(gr*.9,20,12);
-  for(const x of[-1,1])for(const y of[-1,1])for(const z of[-1,1]){const g=new THREE.Mesh(sg,glowMat);g.position.set(x*o[0],y*o[1],z*o[2]);m.add(g)}
-}
-const bodyMat=new THREE.MeshStandardMaterial({vertexColors:true,color:0x2c2c2c,roughness:.32,metalness:0,envMapIntensity:.25});bodyMat.toneMapped=false;
-bodyMat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>',
-  `#include <emissivemap_fragment>
-  float fr=pow(1.0-abs(dot(normal,normalize(vViewPosition))),2.2);
-  totalEmissiveRadiance+=vColor*0.92+fr*vec3(1.0,0.55,0.45)*0.3;`)};
+// holographic body: the gradient and the neon bevels are computed per pixel
+const BU={uH:{value:new V3()},uI:{value:new V3()},uR:{value:BR},uC0:{value:new THREE.Color()},uC1:{value:new THREE.Color()},uC2:{value:new THREE.Color()},
+  uC3:{value:new THREE.Color()},uG:{value:new THREE.Color()},uW:{value:new THREE.Color()},uT:{value:0}};
+const bodyMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.3,metalness:0,envMapIntensity:.22});
+bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);
+  sh.vertexShader='varying vec3 vOP;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvOP=position;');
+  sh.fragmentShader='varying vec3 vOP;uniform vec3 uH,uI,uC0,uC1,uC2,uC3,uG,uW;uniform float uR,uT;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+  vec3 P=vOP/uH;
+  vec3 col=mix(uC1,uC2,smoothstep(-.15,1.15,P.x*.5-P.y*.55-P.z*.3)*.85);          // magenta → violet toward the lower right
+  col=mix(col,uC0,smoothstep(-.1,.95,P.y*.7-P.x*.5+P.z*.2));                       // cyan from the top left
+  col=mix(col,uC3,smoothstep(.25,1.15,-P.y*.65-P.x*.55+P.z*.2)*.92);               // orange at the lower left
+  float sh=.5+.5*sin(dot(P,vec3(2.1,-1.7,1.3))+uT*.6);                              // slow iridescent drift
+  col=mix(col,col.gbr*.35+col*.75,sh*.12);
+  col=pow(col,vec3(2.2));
+  vec3 q=abs(vOP)-uI;
+  vec3 e1=smoothstep(vec3(-.03),vec3(uR*.45),q),e2=smoothstep(vec3(-uR*1.4),vec3(.02),q);
+  float edge=max(max(min(e1.x,e1.y),min(e1.y,e1.z)),min(e1.x,e1.z));
+  float warm=max(max(min(e2.x,e2.y),min(e2.y,e2.z)),min(e2.x,e2.z));warm*=warm;
+  col=mix(col,mix(col,uW,.55)*1.25,warm*.6);
+  float fr=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+  diffuseColor.rgb=mix(col*.3,uG*.3,edge);
+  totalEmissiveRadiance=mix(col*.8+fr*col*.35,uG*1.75,edge)+uW*warm*(1.-edge)*.18;`)};
 /* ---------- arrow ribbons ---------- */
 const PROF=7,RW=.085,RH=.03,LIFT=.016;
 function fillet(raw,r=.25){ // round the corners of the cell path, including folds over edges
@@ -362,13 +395,18 @@ function fillet(raw,r=.25){ // round the corners of the cell path, including fol
     const A=raw[i-1],P=raw[i],C=raw[i+1],ti=nrm(add(P.p,mul(A.p,-1))),to=nrm(add(C.p,mul(P.p,-1)));
     if(ti[0]*to[0]+ti[1]*to[1]+ti[2]*to[2]>.999){out.push(P);continue}
     const a=add(P.p,mul(ti,-r)),c=add(P.p,mul(to,r)),nI=P.cell?P.n:P.ni,nO=P.cell?P.n:P.no;
-    for(const u of[0,.25,.5,.75,1]){const w0=(1-u)**2,w1=2*u*(1-u),w2=u*u;
+    for(const u of(P.cell?[0,.25,.5,.75,1]:[0,1/6,2/6,.5,4/6,5/6,1])){const w0=(1-u)**2,w1=2*u*(1-u),w2=u*u;
       out.push({p:add(add(mul(a,w0),mul(P.p,w1)),mul(c,w2)),n:nrm(add(mul(nI,1-u),mul(nO,u)))})}
   }
   out.push(raw[raw.length-1]);return out;
 }
-function toPath(list,half){
-  const p=list.map(q=>new V3(q.p[0]-half[0],q.p[1]-half[1],q.p[2]-half[2])),n=list.map(q=>new V3(...q.n)),s=[0];
+function proj(q){ // centre a point and lay it on the rounded box (free points float off the edge)
+  const v=new V3(q.p[0]-half[0],q.p[1]-half[1],q.p[2]-half[2]);if(q.free)return{p:v,n:new V3(...q.n)};
+  const c=new V3(clamp(v.x,-BI[0],BI[0]),clamp(v.y,-BI[1],BI[1]),clamp(v.z,-BI[2],BI[2])),d=v.clone().sub(c),l=d.length();
+  if(l<1e-6)return{p:v,n:new V3(...q.n)};d.divideScalar(l);return{p:c.addScaledVector(d,BR),n:d};
+}
+function toPath(list){
+  const pr=list.map(proj),p=pr.map(q=>q.p),n=pr.map(q=>q.n),s=[0];
   for(let i=1;i<p.length;i++)s.push(s[i-1]+p[i].distanceTo(p[i-1]));
   return{p,n,s,L:s[s.length-1]};
 }
@@ -400,7 +438,7 @@ function ribbon(pts){
 }
 const headGeo=(()=>{const s=new THREE.Shape();s.moveTo(-.19,-.03);s.lineTo(.19,-.03);s.lineTo(0,.34);s.closePath();
   return new THREE.ExtrudeGeometry(s,{depth:.03,bevelEnabled:true,bevelThickness:.014,bevelSize:.016,bevelSegments:2})})();
-const INK='#26093f';
+const INK='#2e0d58';
 const m4=new THREE.Matrix4();
 function placeHead(A,e){A.head.position.copy(e.p).addScaledVector(e.N,LIFT);A.head.quaternion.setFromRotationMatrix(m4.makeBasis(e.B,e.T,e.N))}
 
@@ -459,13 +497,13 @@ const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60
 function buildArrow(a,i){
   const raw=[];
   a.cells.forEach((c,j)=>{if(j){const pv=a.cells[j-1];if(!same(pv.n,c.n))raw.push({p:add(pv.p,mul(c.n,.5)),n:nrm(add(pv.n,c.n)),cell:false,ni:pv.n,no:c.n})}raw.push({p:c.p,n:c.n,cell:true})});
-  const fil=fillet(raw),hd=a.cells[a.cells.length-1],lane=board.ray(hd.p,a.t),base=toPath(fil,half);
+  const fil=fillet(raw),hd=a.cells[a.cells.length-1],lane=board.ray(hd.p,a.t),base=toPath(fil);
   const ext=fil.slice();for(let j=1;j<=lane.length;j++)ext.push({p:add(hd.p,mul(a.t,j)),n:hd.n});
-  const edge=add(hd.p,mul(a.t,lane.length+.5));ext.push({p:edge,n:hd.n},{p:add(edge,mul(a.t,base.L+radius*2+4)),n:hd.n});
-  const mat=new THREE.MeshStandardMaterial({color:lin(INK),roughness:.55,metalness:0,envMapIntensity:.15,emissive:new THREE.Color(0)});
-  const rb=ribbon(fil.map(q=>({p:new V3(q.p[0]-half[0],q.p[1]-half[1],q.p[2]-half[2]),n:new V3(...q.n)})));
+  const edge=add(hd.p,mul(a.t,lane.length+.5));ext.push({p:edge,n:hd.n,free:true},{p:add(edge,mul(a.t,base.L+radius*2+4)),n:hd.n,free:true});
+  const mat=new THREE.MeshStandardMaterial({color:lin(INK),roughness:.6,metalness:0,envMapIntensity:.06,emissive:new THREE.Color(0)});
+  const rb=ribbon(fil.map(proj));
   const mesh=new THREE.Mesh(rb.g,mat),head=new THREE.Mesh(headGeo,mat);
-  const A={i,cells:a.cells,t:a.t,keys:a.cells.map(c=>K(c.p)),hd,base,ext:toPath(ext,half),mat,mesh,head,segs:rb.segs,alive:true,busy:false,ready:false};
+  const A={i,cells:a.cells,t:a.t,keys:a.cells.map(c=>K(c.p)),hd,base,ext:toPath(ext),mat,mesh,head,segs:rb.segs,alive:true,busy:false,ready:false};
   placeHead(A,rb.end);pivot.add(mesh,head);return A;
 }
 function redraw(A,a,b){
@@ -476,7 +514,7 @@ function redraw(A,a,b){
 function dropArrow(A){pivot.remove(A.mesh,A.head);A.mesh.geometry.dispose();A.mat.dispose()}
 function clearLevel(){
   for(const A of arrows)dropArrow(A);
-  if(body){pivot.remove(body);body.geometry.dispose();body.children.forEach(c=>c.geometry.dispose())}
+  if(body){pivot.remove(body);body.geometry.dispose()}
   arrows=[];grid.clear();tw.length=0;
 }
 function loadLevel(i){
@@ -485,7 +523,10 @@ function loadLevel(i){
   board=makeBoard(S);
   let best=null;for(let s=0;s<4;s++){const g=generate(board,Lmax,rng(i*1013+s*7+1));if(!best||g.fill>best.fill)best=g;if(g.fill>.93)break}
   themeI=i%THEMES.length;
-  body=new THREE.Mesh(bodyGeo(S,.16,THEMES[themeI]),bodyMat);pivot.add(body);addEdgeGlow(body,S,.16,THEMES[themeI][4]);
+  BR=clamp(.1+Math.max(...S)*.025,.17,.3);BU.uR.value=BR;BI=half.map(v=>v-BR);const th=THEMES[themeI];
+  BU.uH.value.set(...half);BU.uI.value.set(...BI);['uC0','uC1','uC2','uC3','uG'].forEach((u,j)=>BU[u].value.set(th[j]));
+  BU.uW.value.set(th[3]).convertSRGBToLinear();BU.uG.value.convertSRGBToLinear();
+  body=new THREE.Mesh(bodyGeo(S,BR),bodyMat);pivot.add(body);
   arrows=best.arrows.map(buildArrow);
   arrows.forEach(A=>A.keys.forEach(k=>grid.set(k,A)));
   hearts=4;mistakes=0;alive=total=arrows.length;combo=0;zoom=1;psz=Math.max(1,radius/4);readyN=0;timerOn=false;
@@ -519,6 +560,7 @@ function fit(){
   for(let it=0;it<28;it++){const d=(lo+hi)/2;camera.position.set(0,radius*.08,d);camera.lookAt(0,0,0);camera.updateMatrixWorld();
     const ok=cs.every(c=>{pp.copy(c).project(camera);const x=(pp.x+1)/2*w,y=(1-pp.y)/2*h;return x>m&&x<w-m&&y>top&&y<bot});if(ok)hi=d;else lo=d}
   baseDist=hi;
+  if(composer)composer.setSize(w,h);paintBg(w,h,(top+bot)/2);
   halo.position.set(0,0,-radius*1.3);halo.scale.setScalar(radius*6.4);
 }
 
@@ -710,8 +752,8 @@ function frame(now){
   pivot.position.y=Math.sin(clock*1.1)*.06*psz;
   camera.position.set(0,radius*.08,baseDist*zoom);camera.lookAt(0,0,0);
   if(shake>0){shake=Math.max(0,shake-dt);const s=shake*.4*psz;camera.position.x+=(Math.random()-.5)*s;camera.position.y+=(Math.random()-.5)*s}
-  halo.material.opacity=.75+.12*Math.sin(clock*1.7);
-  stepParticles(dt);renderer.render(scene,camera);
+  halo.material.opacity=.42+.1*Math.sin(clock*1.7);BU.uT.value=clock;
+  stepParticles(dt);render();
 }
 homeInfo();document.body.classList.add('hidden-ui');
 fit();loadLevel(store.lv);requestAnimationFrame(frame);
