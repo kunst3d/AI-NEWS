@@ -24,10 +24,10 @@
 :root{--ink:#2a1257;--txt:0 2px 0 #3b2690,0 0 10px rgba(80,40,180,.45)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 button{font-family:inherit;font-weight:800;color:#fff}
-html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Baloo 2',system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none;background:#7a62da}
-#bg{position:fixed;inset:0;background:linear-gradient(180deg,#3d86d3 0%,#6976ce 24%,#ae62c4 46%,#cc5db5 62%,#df62a5 82%,#f8707e 100%)}
+html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Baloo 2',system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none;background:#f0708a}
+#bg{position:fixed;inset:0;bottom:calc(0px - var(--gap,0px));background:linear-gradient(180deg,#3d86d3 0%,#6976ce 24%,#ae62c4 46%,#cc5db5 62%,#df62a5 82%,#f8707e 100%)}
 #bg::after{content:"";position:absolute;inset:0;background:radial-gradient(130% 90% at 50% 50%,transparent 55%,rgba(40,20,110,.28))}
-#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#c{position:fixed;inset:0;width:100%;height:calc(100% + var(--gap,0px));display:block;touch-action:none}
 .t{text-shadow:var(--txt)}
 /* top pills */
 .top{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 12px 0;display:flex;justify-content:space-between;gap:10px;pointer-events:none}
@@ -66,7 +66,7 @@ html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Bal
 .tab.bump{animation:cb .3s}
 @keyframes cb{50%{transform:scale(1.15)}}
 /* boosters */
-.boost{position:fixed;left:0;right:0;bottom:0;padding:0 12px calc(env(safe-area-inset-bottom) + 22px);display:flex;justify-content:center;gap:clamp(16px,6vw,34px)}
+.boost{position:fixed;left:0;right:0;bottom:calc(0px - var(--gap,0px));padding:0 12px calc(env(safe-area-inset-bottom) + 22px);display:flex;justify-content:center;gap:clamp(16px,6vw,34px)}
 .bst{position:relative;width:clamp(70px,19.5vw,86px);height:clamp(70px,19.5vw,86px);border-radius:24px;cursor:pointer;padding:0;display:grid;place-items:center;
   background:radial-gradient(80% 60% at 30% 20%,rgba(255,255,255,.45),transparent 60%) padding-box,linear-gradient(145deg,#33d2ff,#7a7cff 40%,#d06af2 70%,#ff86b4) padding-box,linear-gradient(140deg,#fff6b0,#ffc35a 35%,#ff8fe0 70%,#ffd27a) border-box;border:3px solid transparent;
   box-shadow:0 0 16px rgba(255,210,120,.9),0 0 40px rgba(255,110,220,.6),inset 0 4px 10px rgba(255,255,255,.55),inset 0 -6px 12px rgba(120,40,200,.25);transition:transform .12s}
@@ -80,7 +80,7 @@ html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Bal
 .hidden-ui .top,.hidden-ui .hud,.hidden-ui .boost{opacity:0;pointer-events:none!important}
 .hidden-ui .hud *,.hidden-ui .boost *{pointer-events:none!important}
 .top,.hud,.boost{transition:opacity .4s}
-.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 140px);transform:translate(-50%,20px);width:max-content;max-width:calc(100% - 32px);padding:8px 18px;border-radius:18px;background:rgba(50,30,140,.7);border:2px solid rgba(255,255,255,.5);box-shadow:0 0 18px rgba(200,140,255,.7);text-align:center;font-size:17px;opacity:0;transition:.35s;pointer-events:none}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 140px - var(--gap,0px));transform:translate(-50%,20px);width:max-content;max-width:calc(100% - 32px);padding:8px 18px;border-radius:18px;background:rgba(50,30,140,.7);border:2px solid rgba(255,255,255,.5);box-shadow:0 0 18px rgba(200,140,255,.7);text-align:center;font-size:17px;opacity:0;transition:.35s;pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 #gen{bottom:auto;top:46%}#gen i{display:inline-block;animation:gdot 1s infinite}#gen i:nth-child(2){animation-delay:.15s}#gen i:nth-child(3){animation-delay:.3s}
 @keyframes gdot{0%,100%{opacity:.25}50%{opacity:1}}
@@ -100,7 +100,7 @@ html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Bal
 @keyframes sban{0%{opacity:0;transform:translate(-50%,0) scale(.3)}12%{opacity:1;transform:translate(-50%,0) scale(1.12)}20%{transform:translate(-50%,0) scale(.96)}26%,80%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0;transform:translate(-50%,-26px) scale(.9)}}
 @keyframes sbi{to{transform:scale(1.35) rotate(20deg)}}
 /* dialogs */
-.panel{position:fixed;inset:0;display:grid;place-items:center;padding:24px;background:rgba(50,20,120,.35);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .3s}
+.panel{position:fixed;inset:0;bottom:calc(0px - var(--gap,0px));display:grid;place-items:center;padding:24px;background:rgba(50,20,120,.35);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .3s}
 .panel.on{opacity:1;pointer-events:auto}
 .card{position:relative;width:min(340px,100%);border-radius:32px;padding:34px 22px 22px;text-align:center;transform:scale(.8) translateY(30px);transition:transform .5s cubic-bezier(.3,1.5,.5,1);
   background:linear-gradient(170deg,rgba(110,200,255,.85),rgba(160,120,250,.85) 50%,rgba(255,140,210,.85)) padding-box,linear-gradient(90deg,#8ff4ff,#fff 50%,#ff9be6) border-box;border:3px solid transparent;
@@ -122,7 +122,7 @@ html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Bal
 .cta:focus-visible,.sq:focus-visible,.bst:focus-visible{outline:3px solid #fff3a0;outline-offset:3px}
 .row{display:flex;gap:10px}.row .cta{margin-top:12px}
 /* home */
-#home{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 8vh) 24px calc(env(safe-area-inset-bottom) + 6vh);pointer-events:none;transition:opacity .45s,transform .45s}
+#home{position:fixed;inset:0;bottom:calc(0px - var(--gap,0px));display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 8vh) 24px calc(env(safe-area-inset-bottom) + 6vh);pointer-events:none;transition:opacity .45s,transform .45s}
 #home.off{opacity:0;transform:scale(1.06)}
 #home.off .start{pointer-events:none}
 .logo{text-align:center;line-height:.85}
@@ -864,11 +864,12 @@ bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);envHook(sh);
   vec3 yel=pow(vec3(1.,.87,.3),vec3(2.2))*(1.3+.15*sin(uT*2.2+vOP.x*.7+vOP.y*.5-vOP.z*.6)+max(vDone-1.,0.)*2.2);
   col=mix(col,yel,clamp(vDone,0.,1.)*.9);
   diffuseColor.rgb=mix(col*.09,vec3(0.),edge);
-  // soft gloss from three lights in light yellow, magenta and cyan (a wide lobe, like roughness 0.4); tilting the phone turns them
+  // soft gloss from three lights in light yellow, magenta and cyan, a soft spot that drifts over a face (a wider or stronger lobe lights a
+  // flat face all at once and washes it white); tilting the phone turns them
   vec3 rW=uEnvRot*inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
-  vec3 sh=pow(vec3(1.,.91,.56),vec3(2.2))*pow(max(dot(rW,normalize(vec3(.3,.6,.75))),0.),7.)+pow(vec3(1.,.66,.89),vec3(2.2))*pow(max(dot(rW,normalize(vec3(-.7,.05,.72))),0.),7.)*.85
-         +pow(vec3(.59,.96,1.),vec3(2.2))*pow(max(dot(rW,normalize(vec3(.6,-.4,.7))),0.),7.)*.85;   // set around the line of sight, so the faces in view catch them
-  totalEmissiveRadiance=mix(col*.84+fr*col*.15+sh*.6*(1.-clamp(vDone,0.,1.)),rim,edge);`)};
+  vec3 sh=pow(vec3(1.,.91,.56),vec3(2.2))*pow(max(dot(rW,normalize(vec3(.3,.6,.75))),0.),14.)+pow(vec3(1.,.66,.89),vec3(2.2))*pow(max(dot(rW,normalize(vec3(-.7,.05,.72))),0.),14.)*.85
+         +pow(vec3(.59,.96,1.),vec3(2.2))*pow(max(dot(rW,normalize(vec3(.6,-.4,.7))),0.),14.)*.85;   // set around the line of sight, so the faces in view catch them
+  totalEmissiveRadiance=mix(col*.84+fr*col*.15+sh*.26*(1.-clamp(vDone,0.,1.)),rim,edge);`)};
 /* ---------- arrow ribbons ---------- */
 const PROF=7,LIFT=.013;let RW=.115,RH=.043; // widened on finer grids so lines keep their on-screen weight
 function fillet(raw,r=.25){ // round the corners of the cell path, including folds over edges
@@ -1150,8 +1151,18 @@ function updHud(){
   $('#cTime').textContent=store.bt.t||'+';$('#cZap').textContent=store.bt.z||'+';
 }
 const qDef=new THREE.Quaternion().setFromEuler(new THREE.Euler(.4,-.6,0,'XYZ'));
+/* The installed app on iPhone draws under the status bar, but Safari can still size the page as if the bar took its
+   own room, which left an empty strip at the bottom: there the screen's full height is used, and everything anchored
+   to the bottom moves down with it */
+var VH=innerHeight;
+function appGap(){
+  const app=navigator.standalone===true||matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches;
+  if(!app||!screen.height)return 0;
+  const full=innerHeight>innerWidth?Math.max(screen.width,screen.height):Math.min(screen.width,screen.height);
+  const g=Math.round(full-innerHeight);return g>0&&g<=80?g:0}
 function fit(){
-  const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;
+  const gap=appGap();document.documentElement.style.setProperty('--gap',gap+'px');VH=innerHeight+gap;
+  const w=innerWidth,h=VH;renderer.setSize(w,h,false);camera.aspect=w/h;
   // centre the cube in the space between the HUD and the boosters
   const top=state==='home'?h*.3:$('#tab').getBoundingClientRect().bottom+10,bot=state==='home'?h*.72:$('.boost').getBoundingClientRect().top-14;
   const avail=Math.max(120,bot-top),shift=(top+bot)/2-h/2;
@@ -1172,7 +1183,7 @@ function blocker(A){
   return null;
 }
 const wp=new V3();
-function screenOf(v){const s=v.clone().project(camera);return[(s.x+1)/2*innerWidth,(1-s.y)/2*innerHeight]}
+function screenOf(v){const s=v.clone().project(camera);return[(s.x+1)/2*innerWidth,(1-s.y)/2*VH]}
 function popText(v,txt,sub){const [x,y]=Array.isArray(v)?v:screenOf(v),el=document.createElement('div');el.className='pop';el.style.left=x+'px';el.style.top=y+'px';
   el.textContent=txt;if(sub){const s=document.createElement('small');s.textContent=sub;el.appendChild(s)}document.body.appendChild(el);setTimeout(()=>el.remove(),1000)}
 const ACC=lin('#ffe27a'),HOT=lin('#ff6fd8'),GOLD=lin('#ffd21f'),GLOW=lin('#ffb300'),TSP=.16;
@@ -1394,7 +1405,7 @@ let down=null,pinch0=0,zoom0=1,ang0=0,mid0=null;const VZ=new V3();
 // zoom toward a point on screen: the spot under the fingers stays under the fingers (moving both fingers also pans)
 const zPl=new THREE.Plane(),zRc=new THREE.Raycaster(),zA=new V3(),zB=new V3(),zC=new V3(),zN=new THREE.Vector2();
 function camAt(z){camera.position.set(0,radius*.08,baseDist*z);camera.lookAt(0,0,0);camera.updateMatrixWorld()}
-function onPlane(x,y,out){zN.set(x/innerWidth*2-1,-(y/innerHeight)*2+1);zRc.setFromCamera(zN,camera);return zRc.ray.intersectPlane(zPl,out)}
+function onPlane(x,y,out){zN.set(x/innerWidth*2-1,-(y/VH)*2+1);zRc.setFromCamera(zN,camera);return zRc.ray.intersectPlane(zPl,out)}
 function zoomAt(nz,x0,y0,x1,y1){
   camAt(zoom);const H=body&&boxHit(x0,y0);
   if(H)zA.fromArray(H.o.map((v,a)=>v+H.d[a]*H.bt)).applyMatrix4(pivot.matrixWorld);else zA.set(pan.x,pan.y,0);  // the plane through the touched surface point
@@ -1418,7 +1429,7 @@ const pang=()=>{const [a,b]=[...ptrs.values()];return Math.atan2(b.y-a.y,b.x-a.x
 function twist(d){VZ.copy(camera.position).normalize();qa.setFromAxisAngle(VZ,-d);pivot.quaternion.premultiply(qa)}
 const inv=new THREE.Matrix4(),ro=new V3(),rd=new V3();
 function boxHit(x,y){ // first hit of the screen ray with the (sharp) boxes, in pivot space: {o,d,t,fa}
-  ndc.set(x/innerWidth*2-1,-(y/innerHeight)*2+1);ray.setFromCamera(ndc,camera);
+  ndc.set(x/innerWidth*2-1,-(y/VH)*2+1);ray.setFromCamera(ndc,camera);
   pivot.updateMatrixWorld();inv.copy(pivot.matrixWorld).invert();ro.copy(ray.ray.origin).applyMatrix4(inv);rd.copy(ray.ray.direction).transformDirection(inv);
   const o=ro.toArray(),d=rd.toArray();let bt=1e9,fa=-1;
   for(const b of board.boxes){let t0=-1e9,t1=1e9,ea=-1;
