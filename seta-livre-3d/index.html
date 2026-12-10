@@ -648,16 +648,25 @@ function boxesOf(shape,S,BR){const half=S.map(v=>v/2);return sinkBoxes(shape).ma
 // union of the rounded boxes. Inside corners, where two boxes meet at an angle, get a fillet of radius FR,
 // so the surface (and with it the normal) turns smoothly instead of folding sharply. Where two boxes share a flat side
 // their directions agree and nothing is blended, so flat sides stay perfectly flat
-function sdfOf(PB,BR,fil=true){const FR=fil?clamp(BR*.8,.14,.22):0;return(x,y,z)=>{let m=1e9,mx=0,my=0,mz=0;
-  for(const B of PB){const px=x-B.c[0],py=y-B.c[1],pz=z-B.c[2],qx=Math.abs(px)-B.I[0],qy=Math.abs(py)-B.I[1],qz=Math.abs(pz)-B.I[2];
-    const ox=Math.max(qx,0),oy=Math.max(qy,0),oz=Math.max(qz,0),ol=Math.hypot(ox,oy,oz),mq=Math.max(qx,qy,qz),d=ol+Math.min(mq,0)-BR;
-    let gx,gy,gz;if(ol>1e-9){gx=Math.sign(px)*ox/ol;gy=Math.sign(py)*oy/ol;gz=Math.sign(pz)*oz/ol}
-    else{gx=gy=gz=0;if(mq===qx)gx=Math.sign(px);else if(mq===qy)gy=Math.sign(py);else gz=Math.sign(pz)}
-    if(m>=1e9){m=d;mx=gx;my=gy;mz=gz;continue}
-    const ux=Math.max(FR-m,0),uy=Math.max(FR-d,0);let r=Math.min(m,d);
-    if(FR>0&&ux>0&&uy>0){const c=mx*gx+my*gy+mz*gz,w=Math.max(0,1-c*c);if(w>0)r+=(Math.max(FR,r)-Math.hypot(ux,uy)-r)*w}
-    if(d<m){mx=gx;my=gy;mz=gz}m=r}
-  return m}}
+function sdfOf(PB,BR,fil=true){const FR=fil?clamp(BR*.8,.14,.22):0,n=PB.length,dv=new Float64Array(n),gv=new Float64Array(n*3);
+  const box=(B,x,y,z,gi)=>{const px=x-B.c[0],py=y-B.c[1],pz=z-B.c[2],qx=Math.abs(px)-B.I[0],qy=Math.abs(py)-B.I[1],qz=Math.abs(pz)-B.I[2];
+    const ox=Math.max(qx,0),oy=Math.max(qy,0),oz=Math.max(qz,0),ol=Math.hypot(ox,oy,oz),mq=Math.max(qx,qy,qz);
+    if(gi>=0){if(ol>1e-9){gv[gi]=Math.sign(px)*ox/ol;gv[gi+1]=Math.sign(py)*oy/ol;gv[gi+2]=Math.sign(pz)*oz/ol}
+      else{gv[gi]=gv[gi+1]=gv[gi+2]=0;if(mq===qx)gv[gi]=Math.sign(px);else if(mq===qy)gv[gi+1]=Math.sign(py);else gv[gi+2]=Math.sign(pz)}}
+    return ol+Math.min(mq,0)-BR};
+  return(x,y,z)=>{let m=1e9;
+    for(let i=0;i<n;i++){dv[i]=box(PB[i],x,y,z,FR>0?i*3:-1);if(dv[i]<m)m=dv[i]}
+    if(FR>0&&m<FR){let r=m;
+      for(let i=0;i<n;i++){const a=dv[i];if(a>=FR||a<-FR)continue;
+        for(let j=i+1;j<n;j++){const b=dv[j];if(b>=FR||b<-FR)continue;
+          const c=gv[i*3]*gv[j*3]+gv[i*3+1]*gv[j*3+1]+gv[i*3+2]*gv[j*3+2];let w=(1-c*c)**4;if(w<=1e-6)continue; // full for faces at right angles, nothing for nearly parallel ones
+          // only a real inside corner: each surface's nearest point must be on the outside of the other box (a flat side
+          // that runs on past a hidden rounded edge must not bulge)
+          const vi=box(PB[j],x-gv[i*3]*a,y-gv[i*3+1]*a,z-gv[i*3+2]*a,-1),vj=box(PB[i],x-gv[j*3]*b,y-gv[j*3+1]*b,z-gv[j*3+2]*b,-1);
+          w*=clamp((vi+.003)/.003,0,1)*clamp((vj+.003)/.003,0,1);if(w<=0)continue;
+          const ux=FR-a,uy=FR-b,lo=Math.min(a,b),v=lo+(Math.max(FR,lo)-Math.hypot(ux,uy)-lo)*w;if(v<r)r=v}}
+      m=r}
+    return m}}
 function bodyData(shape){
   const S=[0,1,2].map(a=>Math.max(...shape.map(b=>b[a+3]))),half=S.map(v=>v/2),BR=bevel(S),sdf=sdfOf(boxesOf(shape,S,BR),BR),sdf0=sdfOf(boxesOf(shape,S,BR),BR,false);
   const mS=Math.max(...S),h=clamp(mS/84,.08,.18),lo=half.map(v=>-v-2*h),N=S.map(v=>Math.ceil((v+4*h)/h)+1),[nx,ny,nz]=N;
@@ -673,12 +682,19 @@ function bodyData(shape){
     VI[id(i,j,k)]=P.length/3;P.push(lo[0]+(i+sx/m)*h,lo[1]+(j+sy/m)*h,lo[2]+(k+sz/m)*h)}
   const nv=P.length/3,pos=new Float32Array(P),nor=new Float32Array(nv*3),fx=new Float32Array(nv*2),e=1e-3,g=[0,0,0];
   const grad=(x,y,z,f=sdf)=>{g[0]=f(x+e,y,z)-f(x-e,y,z);g[1]=f(x,y+e,z)-f(x,y-e,z);g[2]=f(x,y,z+e)-f(x,y,z-e);const l=Math.hypot(...g)||1;g[0]/=l;g[1]/=l;g[2]/=l};
+  // how deep a point lies inside the whole shape (capped at cap): walk out along 26 directions until leaving it.
+  // The distance field alone underestimates this next to the inner seams between boxes, which made the edge glow
+  // show up in the middle of flat faces where two boxes join
+  const DIRS=[];for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++)if(i||j||k){const l=Math.hypot(i,j,k);DIRS.push([i/l,j/l,k/l])}
+  const depth=(x,y,z,cap)=>{const s0=sdf0(x,y,z);if(s0>=0)return 0;if(-s0>=cap)return cap;let best=cap; // already deep enough: no walk needed
+    for(const [u,v,w] of DIRS){let t=0;while(t<best){const d=-sdf0(x+u*t,y+v*t,z+w*t);if(d<=0)break;t+=Math.max(d,.02)}if(t<best)best=t}
+    const lo=-s0;return best<=lo*1.15?lo:best}; // close to the field's own value: keep that, it is exact away from seams
   for(let v=0;v<nv;v++){let x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];
     for(let it=0;it<4;it++){const d=sdf(x,y,z);if(Math.abs(d)<1e-5)break;grad(x,y,z);x-=g[0]*d;y-=g[1]*d;z-=g[2]*d}
     grad(x,y,z);pos[v*3]=x;pos[v*3+1]=y;pos[v*3+2]=z;nor[v*3]=g[0];nor[v*3+1]=g[1];nor[v*3+2]=g[2];
     // the edge glow reads the shape without fillets (from the nearest point on it), so inside corners stay dark as before
     for(let it=0;it<4;it++){const d=sdf0(x,y,z);if(Math.abs(d)<1e-5)break;grad(x,y,z,sdf0);x-=g[0]*d;y-=g[1]*d;z-=g[2]*d}
-    grad(x,y,z,sdf0);const D=3*BR,dI=-sdf0(x-g[0]*D,y-g[1]*D,z-g[2]*D),dO=sdf0(x+g[0]*.4,y+g[1]*.4,z+g[2]*.4)/.4;
+    grad(x,y,z,sdf0);const D=3*BR,dI=depth(x-g[0]*D,y-g[1]*D,z-g[2]*D,D),dO=sdf0(x+g[0]*.4,y+g[1]*.4,z+g[2]*.4)/.4;
     const sm=(a,b,t)=>{t=clamp((t-a)/(b-a),0,1);return t*t*(3-2*t)};
     fx[v*2]=sm(D,BR,dI);fx[v*2+1]=sm(.72,.95,dO)} // x: warm glow near convex edges, y: 0 inside concave creases
   const idx=[];
