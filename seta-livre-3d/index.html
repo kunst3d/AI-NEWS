@@ -635,7 +635,16 @@ function freeScore(B,arr){
 
 // body mesh for a shape: surface nets on the distance field of the rounded boxes, vertices pulled onto the exact surface
 function bevel(S){return clamp(.1+Math.max(...S)*.025,.17,.3)}
-function boxesOf(shape,S,BR){const half=S.map(v=>v/2);return shape.map(b=>({c:[0,1,2].map(a=>(b[a]+b[a+3])/2-half[a]),I:[0,1,2].map(a=>(b[a+3]-b[a])/2-BR)}))}
+// a box that only touches another (a block on a face, a pyramid layer) would meet it with both edges rounded, leaving a
+// groove along the seam. When its contact face lies within the other box's face it reaches 1 cell into that box instead:
+// the shape is the same, and flush sides join into one smooth face
+function sinkBoxes(shape){const out=shape.map(b=>b.slice());
+  for(const A of out)for(const B of shape){if(A===B)continue;
+    for(let ax=0;ax<3;ax++){const u=(ax+1)%3,v=(ax+2)%3,inside=A[u]>=B[u]&&A[u+3]<=B[u+3]&&A[v]>=B[v]&&A[v+3]<=B[v+3];if(!inside)continue;
+      if(A[ax]===B[ax+3])A[ax]=Math.max(B[ax],A[ax]-1);          // A sits on B's far side
+      if(A[ax+3]===B[ax])A[ax+3]=Math.min(B[ax+3],A[ax+3]+1)}}     // A sits on B's near side
+  return out}
+function boxesOf(shape,S,BR){const half=S.map(v=>v/2);return sinkBoxes(shape).map(b=>({c:[0,1,2].map(a=>(b[a]+b[a+3])/2-half[a]),I:[0,1,2].map(a=>(b[a+3]-b[a])/2-BR)}))}
 // union of the rounded boxes. Inside corners, where two boxes meet at an angle, get a fillet of radius FR,
 // so the surface (and with it the normal) turns smoothly instead of folding sharply. Where two boxes share a flat side
 // their directions agree and nothing is blended, so flat sides stay perfectly flat
