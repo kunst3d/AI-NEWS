@@ -490,12 +490,12 @@ function bodyGeo(){ // surface nets on the distance field, vertices pulled onto 
   geo.setAttribute('aFx',new THREE.BufferAttribute(fx,2));geo.setIndex(idx);geo.computeBoundingSphere();return geo;
 }
 // holographic body: the gradient and the neon bevels are computed per pixel
-const BU={uH:{value:new V3()},uT:{value:0}},BC=['uC','uL','uV','uP','uM','uO','uG'];
+const BU={uH:{value:new V3()},uT:{value:0},uDone:{value:new Float32Array(32)}},BC=['uC','uL','uV','uP','uM','uO','uG'];
 BC.forEach(k=>BU[k]={value:new THREE.Color()});
 const bodyMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.4,metalness:0,envMapIntensity:.12});
 bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);
-  sh.vertexShader='attribute vec2 aFx;varying vec3 vOP,vON;varying vec2 vFx;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvOP=position;vON=normal;vFx=aFx;');
-  sh.fragmentShader='varying vec3 vOP,vON;varying vec2 vFx;uniform vec3 uH,'+BC.join(',')+';uniform float uT;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+  sh.vertexShader='attribute vec2 aFx;attribute float aReg;uniform float uDone[32];varying vec3 vOP,vON;varying vec2 vFx;varying float vDone;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvOP=position;vON=normal;vFx=aFx;vDone=aReg<0.?0.:uDone[int(aReg+.5)];');
+  sh.fragmentShader='varying vec3 vOP,vON;varying vec2 vFx;varying float vDone;uniform vec3 uH,'+BC.join(',')+';uniform float uT;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
   vec3 P=vOP/uH;
   // lilac at the top, violet in the middle, pink at the bottom; magenta toward the right; a cyan glow near the top front edge; peach at the lower left
   vec3 col=P.y>0.?mix(uV,uL,smoothstep(0.,.9,P.y)):mix(uV,uP,smoothstep(0.,-.95,P.y));
@@ -512,6 +512,9 @@ bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);
   float fr=pow(clamp(1.-abs(dot(normal,normalize(vViewPosition))),0.,1.),3.);
   float cr=cy*cy*.65;vec3 rim=mix(gold*(1.95+fr*.6),pow(uC,vec3(2.2))*.85+vec3(.05),cr);                                   // the rim picks up the cyan near the top front edge
   col=mix(col,mix(peach,gold,warm)*1.15,warm*(1.-cy*.7)*.8);                          // warm light bleeding in from the rims
+  // a finished side turns glowing yellow, with a slow shimmer and a flash when it completes
+  vec3 yel=pow(vec3(1.,.87,.3),vec3(2.2))*(1.3+.15*sin(uT*2.2+vOP.x*.7+vOP.y*.5-vOP.z*.6)+max(vDone-1.,0.)*2.2);
+  col=mix(col,yel,clamp(vDone,0.,1.)*.9);
   diffuseColor.rgb=mix(col*.09,vec3(0.),edge);
   totalEmissiveRadiance=mix(col*.84+fr*col*.15,rim,edge);`)};
 /* ---------- arrow ribbons ---------- */
@@ -536,7 +539,7 @@ function proj(q){ // centre a point and lay it on the nearest rounded box (free 
   for(const B of PB){cl.set(clamp(v.x,B.c[0]-B.I[0],B.c[0]+B.I[0]),clamp(v.y,B.c[1]-B.I[1],B.c[1]+B.I[1]),clamp(v.z,B.c[2]-B.I[2],B.c[2]+B.I[2]));
     const dd=cl.distanceToSquared(v);if(dd<bd){bd=dd;c.copy(cl)}}
   const d=v.clone().sub(c),l=d.length();
-  if(l<1e-6)return{p:v,n:new V3(...q.n)};d.divideScalar(l);return{p:c.addScaledVector(d,BR),n:d};
+  if(l<1e-6)return{p:v,n:new V3(...q.n)};d.divideScalar(l);return{p:c.addScaledVector(d,BR+(l-BR)*1.6),n:d}; // over an edge the line keeps most of the sharp corner's height instead of hugging the bevel
 }
 function toPath(list){
   const pr=list.map(proj),p=pr.map(q=>q.p),n=pr.map(q=>q.n),s=[0];
@@ -650,7 +653,7 @@ function dropArrow(A){pivot.remove(A.mesh,A.head);A.mesh.geometry.dispose();A.ma
 function clearLevel(){
   for(const A of arrows)dropArrow(A);
   if(body){pivot.remove(body);body.geometry.dispose()}
-  for(const m of decals){pivot.remove(m);m.geometry.dispose();m.material.dispose()}decals.length=0;
+  for(const m of decals){pivot.remove(m);m.geometry.dispose();if(!m.material.userData.shared)m.material.dispose()}decals.length=0;BU.uDone.value.fill(0);
   arrows=[];grid.clear();tw.length=0;
 }
 function loadLevel(i){
@@ -728,63 +731,44 @@ function countRegions(){
     R.p=board.cells.get(bk).p.slice();R.inr=dm;regions.push(R)}
   faceLeft=regions.map(R=>R.ks.filter(k=>grid.has(k)).length);
   regTotal=faceLeft.filter(v=>v>0).length;regDone=0;
+  // tag every body vertex with the flat side it belongs to (by its normal), so a finished side can light up
+  const g=body.geometry,P=g.attributes.position,Nn=g.attributes.normal,rg=new Float32Array(P.count);
+  for(let v=0;v<P.count;v++){const l=[P.getX(v)+half[0],P.getY(v)+half[1],P.getZ(v)+half[2]],nn=[Nn.getX(v),Nn.getY(v),Nn.getZ(v)];
+    const a=[0,1,2].reduce((m,b)=>Math.abs(nn[b])>Math.abs(nn[m])?b:m,0),p=[0,0,0];
+    for(let b=0;b<3;b++)p[b]=b===a?Math.round(l[b]):clamp(Math.floor(l[b]),0,S[b]-1)+.5;
+    const id=faceOf.get(K(p));rg[v]=id===undefined||id>=32||Math.abs(nn[a])<.5?-1:id}
+  g.setAttribute('aReg',new THREE.BufferAttribute(rg,1));
 }
-const medMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6,
-  uniforms:{uA:{value:0},uS:{value:-1},uW:{value:0},uWR:{value:2},uLin:{value:1}},
-  vertexShader:'varying vec2 vUv;void main(){vUv=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:`uniform float uA,uS,uW,uWR,uLin;varying vec2 vUv;
-  float star(vec2 p,float r,float rf){const vec2 k1=vec2(.809017,-.587785),k2=vec2(-k1.x,k1.y);p.x=abs(p.x);p-=2.*max(dot(k1,p),0.)*k1;p-=2.*max(dot(k2,p),0.)*k2;p.x=abs(p.x);p.y-=r;
-    vec2 ba=rf*vec2(-k1.y,k1.x)-vec2(0,1);float h=clamp(dot(p,ba)/dot(ba,ba),0.,r);return length(p-ba*h)*sign(p.y*ba.x-p.x*ba.y);}
-  vec3 L(vec3 c){c=max(c,vec3(0.));return uLin>.5?pow(c,vec3(2.2)):c;}
-  void main(){
-    vec2 p=vUv*2.2;float r=length(p),aa=.03;              // seal radius 1; the rest of the quad carries the light wave
-    vec3 g1=vec3(1.,.9,.5),g2=vec3(1.,.66,.18),deep=vec3(.66,.32,.06);
-    float disc=1.-smoothstep(.76-aa,.76+aa,r),ring=smoothstep(.74-aa,.74+aa,r)*(1.-smoothstep(1.-aa,1.,r)),body=max(disc,ring);
-    // deep violet glass inside a bevelled gold ring with twelve studs
-    vec3 dc=mix(vec3(.6,.36,1.),vec3(.2,.06,.55),clamp(.5-p.y*.45+p.x*.15+r*.25,0.,1.));
-    dc+=vec3(.5,.4,1.)*smoothstep(.75,.6,r)*smoothstep(.45,.7,r)*.25;
-    float bev=clamp(.5+(p.y*.7-p.x*.3)/max(r,.01)*.5,0.,1.),rr=(r-.74)/.26;
-    vec3 rc=mix(deep,mix(g2,g1,bev),.45+.55*sin(clamp(rr,0.,1.)*3.1416));
-    float a=atan(p.y,p.x),st=smoothstep(.05,.025,length(vec2(r-.87,(fract(a/6.2832*12.+.5)-.5)*r*.5236)));
-    rc=mix(rc,vec3(1.,.98,.85),st);
-    // the star
-    float sd=star(vec2(p.x,p.y+.03),.58,.45),sm=1.-smoothstep(-aa*.6,aa*.6,sd);
-    vec3 sc=mix(g2,g1,clamp(.55+p.y*.8-p.x*.3,0.,1.));
-    sc=mix(sc,vec3(1.,.99,.9),smoothstep(-.05,-.12,sd)*step(0.,p.x*.35+p.y)*.6);
-    sc=mix(sc,deep,smoothstep(-.03,0.,sd)*.7);
-    vec3 col=L(mix(dc,sc,sm))*disc+L(rc)*ring*1.25;
-    // shine sweeping once across, soft halo, and the light ring running out to the edge of the side
-    col+=L(vec3(1.,.95,.8))*exp(-((p.x+p.y)*.7-uS)*((p.x+p.y)*.7-uS)*16.)*body*.8;
-    float halo=step(1.,r)*exp(-(r-1.)*6.)*.5;
-    float wv=r-.9-uW*(uWR-.9),wave=exp(-wv*wv*60.)*(1.-uW)*smoothstep(0.,.06,uW)*step(r,uWR);
-    col+=L(vec3(1.,.72,.32))*(halo+wave*1.8);
-    gl_FragColor=vec4(col,clamp(body+halo+wave,0.,1.)*uA);}`});
-medMat.uniforms.uLin.value=composer?1:0;
+// glitter on finished sides: each speck rises a little off the surface and twinkles, forever
+const sparkMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  uniforms:{uT:{value:0},uPr:{value:renderer.getPixelRatio()},uA:{value:1}},
+  vertexShader:`uniform float uT,uPr;attribute vec3 aN;attribute vec2 aP;varying float vA;varying float vR;
+    void main(){float f=fract(uT*aP.y+aP.x);vec3 p=position+aN*(.04+f*.32);vA=pow(sin(f*3.1416),2.);vR=aP.x*6.28+uT*1.5;
+      vec4 mv=modelViewMatrix*vec4(p,1.);gl_PointSize=(1.+aP.y*2.)*vA*uPr*(170./-mv.z);gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform float uA;varying float vA;varying float vR;void main(){vec2 q=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);q=mat2(c,-s,s,c)*q;
+    float d=length(q),st=max(0.,1.-abs(q.x)*14.)*max(0.,1.-abs(q.y)*2.2)+max(0.,1.-abs(q.y)*14.)*max(0.,1.-abs(q.x)*2.2);
+    float a=(st*.9+smoothstep(.22,0.,d))*vA*uA;gl_FragColor=vec4(vec3(1.,.95,.7)*a*2.2,a);}`});
+sparkMat.userData.shared=true;
 function sbanner(k,n){
   let el=$('#sban');if(!el){el=document.createElement('div');el.id='sban';el.className='sban';document.body.appendChild(el)}
   el.style.top=($('#tab').getBoundingClientRect().bottom+16)+'px';el.innerHTML=`<i>★</i><b>LADO COMPLETO!</b><i>★</i><span>${k}/${n}</span>`;
   el.classList.remove('on');void el.offsetWidth;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),1700);
 }
 function faceClear(f){
-  const R=regions[f],n=new V3(...R.n),ctr=new V3(R.p[0]-half[0],R.p[1]-half[1],R.p[2]-half[2]).addScaledVector(n,.035);
-  // the seal faces outward, upright for the player at the moment it appears
-  const up=camera.up.clone().applyQuaternion(pivot.quaternion.clone().invert());up.addScaledVector(n,-up.dot(n));
-  if(up.lengthSq()<1e-3){up.set(...board.tdirs(R.n)[0])}up.normalize();
-  const rt=new V3().crossVectors(up,n),rad=clamp(.4+R.inr*.42,.75,2.6),W=rad*4.4;
-  const g=new THREE.PlaneGeometry(W,W),m=medMat.clone(),mesh=new THREE.Mesh(g,m);m.uniforms.uWR.value=Math.min(2.2,(R.inr+.45)/rad);
-  mesh.quaternion.setFromRotationMatrix(m4.makeBasis(rt,up,n));mesh.position.copy(ctr);mesh.renderOrder=2;pivot.add(mesh);decals.push(mesh);
-  mesh.scale.setScalar(.01);
-  tween(.55,k=>{mesh.scale.setScalar(.01+.99*eOutBack(k));m.uniforms.uA.value=Math.min(1,k*3)});
-  tween(1.1,k=>{m.uniforms.uW.value=k},null,.08);
-  tween(.7,k=>{m.uniforms.uS.value=-1.6+k*3.4},null,.5);
-  // gold stars burst from the seal; a bright chord rings out
-  for(let j=0;j<26;j++)tween(.01,()=>{const a=Math.random()*Math.PI*2,rr=Math.random()*rad;wp.copy(ctr).addScaledVector(rt,Math.cos(a)*rr).addScaledVector(up,Math.sin(a)*rr).addScaledVector(n,.1).applyMatrix4(pivot.matrixWorld);
-    emit(wp,j%3?'#ffd56a':'#ffffff',2,1.8+rad*.4,.9,-1.2,.42)},null,.05+j*.015);
-  [0,4,7,12].forEach((sx,j)=>{tone(659*2**(sx/12),.45,'triangle',.1,0,j*.06);tone(1318*2**(sx/12),.25,'sine',.04,0,j*.06+.02)});
-  tone(1975,.6,'sine',.05,0,.3);buzz([15,30,15]);
-  regDone++;sbanner(regDone,regTotal);store.coins+=10;save();updHud();
+  const R=regions[f],n=R.n,N=Math.round(clamp(R.ks.length*.9,10,160)),pos=[],nr=[],ph=[];
+  for(let j=0;j<N;j++){const c=board.cells.get(R.ks[Math.floor(Math.random()*R.ks.length)]).p,p=[0,0,0];
+    for(let a=0;a<3;a++)p[a]=c[a]-half[a]+(n[a]?0:Math.random()-.5);pos.push(...p);nr.push(...n);ph.push(Math.random(),.35+Math.random()*.5)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('aN',new THREE.Float32BufferAttribute(nr,3));g.setAttribute('aP',new THREE.Float32BufferAttribute(ph,2));
+  const sp=new THREE.Points(g,sparkMat);sp.frustumCulled=false;pivot.add(sp);decals.push(sp);
+  // the side lights up: flash, then settles into a soft yellow glow
+  if(f<32)tween(.9,k=>{BU.uDone.value[f]=k<.25?k/.25*1.7:1.7-.7*eOutCubic((k-.25)/.75)});
+  for(let j=0;j<Math.min(40,N);j++)tween(.01,()=>{const c=board.cells.get(R.ks[Math.floor(Math.random()*R.ks.length)]).p;
+    wp.set(c[0]-half[0]+n[0]*.1,c[1]-half[1]+n[1]*.1,c[2]-half[2]+n[2]*.1).applyMatrix4(pivot.matrixWorld);emit(wp,j%3?'#ffe27a':'#ffffff',1,1.4,.7,-.8,.38)},null,j*.012);
+  [0,4,7,12].forEach((sx,j)=>{tone(659*2**(sx/12),.4,'triangle',.1,0,j*.06);tone(1318*2**(sx/12),.22,'sine',.04,0,j*.06+.02)});
+  buzz([15,30,15]);regDone++;sbanner(regDone,regTotal);store.coins+=10;save();updHud();
 }
-function removeArrow(A){A.alive=false;A.keys.forEach(k=>{grid.delete(k);const f=faceOf.get(k);if(--faceLeft[f]===0&&alive>1)faceClear(f)});alive--;updHud();
+function removeArrow(A){A.alive=false;A.keys.forEach(k=>{grid.delete(k);const f=faceOf.get(k);if(--faceLeft[f]===0)faceClear(f)});alive--;updHud();
   const c=$('#tab');c.classList.remove('bump');void c.offsetWidth;c.classList.add('bump');if(alive===0)win()}
 function tap(A){
   if(!A.alive||A.busy||!A.ready||state!=='play')return;
@@ -839,14 +823,19 @@ function win(){
   const reward=20+total*2+stars*15+Math.floor(timeLeft/10)*2;store.coins+=reward;
   if(stars===3&&lvl%2===1){if(Math.random()<.5)store.bt.t++;else store.bt.z++}
   store.best[lvl]=Math.max(store.best[lvl]||0,stars);store.lv=Math.max(store.lv,lvl+1);save();updHud();
+  setTimeout(()=>{ // every side is yellow now: the whole object flashes once more and glitters
+    regions.forEach((R,f)=>{if(f<32)tween(.8,k=>{BU.uDone.value[f]=Math.max(1,k<.3?1+k/.3*.9:1.9-.9*eOutCubic((k-.3)/.7))})});
+    for(let j=0;j<60;j++){const R=regions[j%regions.length],c=board.cells.get(R.ks[Math.floor(Math.random()*R.ks.length)]).p;
+      tween(.01,()=>{wp.set(c[0]-half[0]+R.n[0]*.1,c[1]-half[1]+R.n[1]*.1,c[2]-half[2]+R.n[2]*.1).applyMatrix4(pivot.matrixWorld);emit(wp,j%3?'#ffe27a':'#ffffff',1,1.6,.8,-.8,.4)},null,j*.01)}
+  },650);
   setTimeout(()=>{sfx.win();buzz([20,60,20]);tween(.5,k=>body.scale.setScalar(1-.15*Math.sin(k*Math.PI)));
-    for(const c of THEMES[themeI])emit(new V3(0,0,0),c,30,9,1.6,6,.5);emit(new V3(0,0,0),'#ffffff',40,6,1,4,.3)},400);
+    for(const c of THEMES[themeI])emit(new V3(0,0,0),c,30,9,1.6,6,.5);emit(new V3(0,0,0),'#ffffff',40,6,1,4,.3)},1250);
   setTimeout(()=>{
     $('#stars').innerHTML=[0,1,2].map(j=>starSVG(j<stars)).join('');
     $('#winR').textContent='Nível '+(lvl+1);$('#winT').textContent=['Ufa, passou!','Muito bem!','Perfeito!'][stars-1];
     $('#winC').textContent='+'+reward;
     $('#pWin').classList.add('on');requestAnimationFrame(()=>[...$('#stars').children].forEach(s=>s.classList.add('show')));
-  },1200);
+  },2300);
 }
 function hint(){
   if(state!=='play')return;
@@ -975,7 +964,7 @@ function frame(now){
   pivot.position.y=Math.sin(clock*1.1)*.06*psz;
   camera.position.set(0,radius*.08,baseDist*zoom);camera.lookAt(0,0,0);
   if(shake>0){shake=Math.max(0,shake-dt);const s=shake*.4*psz;camera.position.x+=(Math.random()-.5)*s;camera.position.y+=(Math.random()-.5)*s}
-  BU.uT.value=clock;
+  BU.uT.value=clock;sparkMat.uniforms.uT.value=clock;
   {const pu=.55+.45*Math.sin(clock*5);for(const A of arrows)if(A.alive&&!A.busy&&A.mat.userData.hit&&A!==pressed)A.mat.emissive.copy(A.mat.userData.em).multiplyScalar(pu)}
   stepParticles(dt);render();
 }
