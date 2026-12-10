@@ -209,6 +209,7 @@ html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Bal
   <div class="row"><button class="cta alt" id="bSound">Som: ligado</button><button class="cta alt" id="bView">Centralizar</button></div>
   <button class="cta alt" id="bGyro">Reflexo móvel: ligado</button>
   <div class="row"><button class="cta alt" id="bPRestart">Reiniciar</button><button class="cta alt" id="bHome">Menu</button></div>
+  <p id="vInfo" style="font-size:11px;opacity:.5;margin:10px 0 0"></p>
 </div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -1154,14 +1155,18 @@ const qDef=new THREE.Quaternion().setFromEuler(new THREE.Euler(.4,-.6,0,'XYZ'));
 /* The installed app on iPhone draws under the status bar, but Safari can still size the page as if the bar took its
    own room, which left an empty strip at the bottom: there the screen's full height is used, and everything anchored
    to the bottom moves down with it */
-var VH=innerHeight;
+var VH=innerHeight,vpProbe=null;
 function appGap(){
+  // how tall a full-screen fixed box really is, measured, since Safari's window size and its fixed-box size can disagree
+  if(!vpProbe){vpProbe=document.createElement('div');vpProbe.style.cssText='position:fixed;left:0;top:0;width:1px;height:100%;pointer-events:none;visibility:hidden';document.body.appendChild(vpProbe)}
+  const fixedH=vpProbe.getBoundingClientRect().height||innerHeight;
   const app=navigator.standalone===true||matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches;
-  if(!app||!screen.height)return 0;
-  const full=innerHeight>innerWidth?Math.max(screen.width,screen.height):Math.min(screen.width,screen.height);
-  const g=Math.round(full-innerHeight);return g>0&&g<=80?g:0}
+  const full=app&&screen.height?(innerHeight>innerWidth?Math.max(screen.width,screen.height):Math.min(screen.width,screen.height)):fixedH;
+  const g=Math.round(Math.max(full,innerHeight)-fixedH),gap=g>0&&g<=140?g:0;
+  const d=$('#vInfo');if(d)d.textContent=`tela ${Math.round(full)} · janela ${innerHeight} · fixo ${Math.round(fixedH)} · ajuste ${gap}${app?' · app':''}`;
+  return [gap,fixedH]}
 function fit(){
-  const gap=appGap();document.documentElement.style.setProperty('--gap',gap+'px');VH=innerHeight+gap;
+  const [gap,fixedH]=appGap();document.documentElement.style.setProperty('--gap',gap+'px');VH=Math.round(fixedH)+gap;
   const w=innerWidth,h=VH;renderer.setSize(w,h,false);camera.aspect=w/h;
   // centre the cube in the space between the HUD and the boosters
   const top=state==='home'?h*.3:$('#tab').getBoundingClientRect().bottom+10,bot=state==='home'?h*.72:$('.boost').getBoundingClientRect().top-14;
@@ -1483,7 +1488,8 @@ function up(e){
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(clamp(zoom*(1+Math.sign(e.deltaY)*.08),.3,1.6),e.clientX,e.clientY,e.clientX,e.clientY)},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
-addEventListener('resize',fit);
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));addEventListener('pageshow',()=>{fit();setTimeout(fit,500)});
+if(window.visualViewport)visualViewport.addEventListener('resize',fit);setTimeout(fit,800);setTimeout(fit,2000); // iPhone settles the app's real size a moment after launch
 addEventListener('keydown',e=>{if(e.key==='h')hint();if(e.key==='r')startLevel(lvl)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')$('#bPause').onclick()});
 
