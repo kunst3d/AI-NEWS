@@ -246,17 +246,21 @@ const shU=(L,H,a,d)=>[[0,0,0,a,H,d],[L-a,0,0,L,H,d],[0,0,0,L,a,d]];             
 const LV=[
   ['Aquecimento',shBox(6,6,6),8,0],['Letra L',shL(10,5,5),10,0],['Ponte',shArch(12,9,4,5),11,1],['Cubo',shBox(9,9,9),12,1],
   ['Escada',shStair(9,3,4),12,1],['Torre T',shT(13,5,6),13,2],['Pirâmide',shPyr(3,3,3),14,2],['Cruz',shX(14,6,6),14,2],
-  ['Três braços',shTri(13,5),15,2],['Zigue-zague',shZ(9,14,5,5),16,3],['Estrela 3D',shJack(15,5),17,3],['Labirinto neon',shBox(16,16,16),20,3]];
+  ['Três braços',shTri(13,5),15,2],
+  // super hard: 50-70% more cells than before, with long arrows
+  ['Zigue-zague',shZ(12,18,6,6),22,3],['Estrela 3D',shJack(19,7),24,3],['Labirinto neon',shBox(20,20,20),26,3]];
+// procedural shapes, all super hard: F scales each axis 1.15-1.25x (about 1.5-1.7x the cells)
 const SHAPES=[
-  r=>['Cubo',(n=>shBox(n,n,n))(r(14,18))],r=>['Prisma',shBox(r(14,19),r(11,16),r(12,17))],r=>['L gigante',shL(r(15,19),r(5,7),r(5,7))],
-  r=>{const a=r(5,6);return['Torre T',shT(a+2*r(5,6),a,r(5,7))]},r=>{const a=r(5,6);return['Cruz',shX(a+2*r(5,6),a,r(5,7))]},
-  r=>['Escada',shStair(r(10,14),r(4,5),r(3,4))],r=>['Ponte',shArch(r(14,18),r(10,13),r(4,5),r(5,7))],r=>['Pirâmide',shPyr(r(3,4),r(3,4),3)],
-  r=>['Três braços',shTri(r(15,18),r(5,6))],r=>{const a=5;return['Estrela 3D',shJack(a+2*r(5,6),a)]},r=>['Zigue-zague',shZ(r(9,11),r(14,17),5,r(5,6))],
-  r=>['Copo',shU(r(14,18),r(12,15),r(4,5),r(5,7))]];
+  (r,z)=>['Cubo',(n=>shBox(n,n,n))(z(r(14,17)))],(r,z)=>['Prisma',shBox(z(r(14,18)),z(r(11,15)),z(r(12,16)))],(r,z)=>['L gigante',shL(z(r(15,18)),z(r(5,7)),z(r(5,7)))],
+  (r,z)=>{const a=z(r(5,6));return['Torre T',shT(a+2*z(5),a,z(r(5,7)))]},(r,z)=>{const a=z(r(5,6));return['Cruz',shX(a+2*z(5),a,z(r(5,7)))]},
+  (r,z)=>['Escada',shStair(z(r(10,13)),z(r(4,5)),3)],(r,z)=>['Ponte',shArch(z(r(14,17)),z(r(10,12)),z(r(4,5)),z(r(5,7)))],(r,z)=>['Pirâmide',shPyr(z(3),z(3),3)],
+  (r,z)=>['Três braços',shTri(z(r(15,17)),z(r(5,6)))],(r,z)=>{const a=z(5);return['Estrela 3D',shJack(a+2*z(5),a)]},(r,z)=>['Zigue-zague',shZ(z(r(9,10)),z(r(14,16)),z(5),z(r(5,6)))],
+  (r,z)=>['Copo',shU(z(r(14,17)),z(r(12,14)),z(r(4,5)),z(r(5,7)))]];
 function spec(i){
   if(i<LV.length)return LV[i];
-  const R=rng(i*977+13),ri=(a,b)=>a+Math.floor(R()*(b-a+1)),[name,shape]=SHAPES[(i-LV.length+ri(0,SHAPES.length-1))%SHAPES.length](ri);
-  return[name,shape,19+ri(0,5),3];
+  const R=rng(i*977+13),ri=(a,b)=>a+Math.floor(R()*(b-a+1)),F=1.15+R()*.1,z=x=>Math.max(3,Math.round(x*F));
+  const [name,shape]=SHAPES[(i-LV.length+ri(0,SHAPES.length-1))%SHAPES.length](ri,z);
+  return[name,shape,26+ri(0,4),3];
 }
 
 /* ---------- board: cells on the surface of a union of boxes ---------- */
@@ -293,12 +297,12 @@ function makeBoard(boxes){
    first placed in reverse order of removal, then every hole is filled by growing a neighbour,
    starting a new arrow, or splitting a neighbour in two, each time checking the rule. */
 const MINL=3;
-function generate(B,Lmax,R){
+function generate(B,Lmax,R,d=0){const hard=d===3;
   Lmax=Math.round(Lmax*3); // long, winding arrows are the heart of the puzzle
   const keys=[...B.cells.keys()],occ=new Map(),lanes=new Map(),arrows=[],maxL=Lmax+8;
   const hk=a=>a.cells[a.cells.length-1],B_dirs=h=>B.tdirs(h.n),B_step=(h,d)=>B.step(h.p,h.n,d);
-  const addLane=a=>{a.lane=B.ray(hk(a).p,a.t);for(const k of a.lane){let s=lanes.get(k);if(!s)lanes.set(k,s=new Set());s.add(a)}};
-  const dropLane=a=>{for(const k of a.lane)lanes.get(k).delete(a)};
+  let ex=0;const addLane=a=>{a.lane=B.ray(hk(a).p,a.t);if(!a.lane.length)ex++;for(const k of a.lane){let s=lanes.get(k);if(!s)lanes.set(k,s=new Set());s.add(a)}};
+  const dropLane=a=>{if(!a.lane.length)ex--;for(const k of a.lane)lanes.get(k).delete(a)};
   const put=a=>{a.cells.forEach(c=>occ.set(K(c.p),a));addLane(a);arrows.push(a)};
   // highest key among arrows whose lane covers these cells, lowest key among arrows sitting in this lane
   const hiLane=(ks,skip)=>{let m=-Infinity;for(const k of ks){const s=lanes.get(k);if(s)for(const a of s)if(a!==skip&&a.key>m)m=a.key}return m};
@@ -328,13 +332,18 @@ function generate(B,Lmax,R){
     return path.reverse();
   };
   const free=k=>B.cells.has(k)&&!occ.has(k);
+  // difficulty: few arrows may start free (lane of length 0); heads prefer long lanes, so each arrow waits on many others
+  const FR=[1,.5,.12,.04][d],exits=()=>ex;
+  let relax=false;const exitOK=()=>relax||FR>=1||exits()<Math.max(2,Math.ceil(arrows.length*FR));
+  const dirs=h=>{const o=[];for(const t of B.tdirs(h.n)){const l=B.ray(h.p,t);if(!l||(!l.length&&!exitOK()))continue;o.push([t,d<2?R():l.length+R()*(d===2?6:2.5)])}
+    return o.sort((a,b)=>b[1]-a[1]).map(x=>x[0])};
   // 1. reverse-order placement: each new arrow leaves first, so its lane must be empty
   for(let progress=true;progress;){
     progress=false;shuffle(keys,R);
     for(const k of keys){
       if(occ.has(k))continue;const h=B.cells.get(k);
-      for(const t of shuffle(B.tdirs(h.n),R)){
-        const ln=B.ray(h.p,t);if(!ln||ln.some(q=>occ.has(q)))continue;
+      for(const t of dirs(h)){
+        const ln=B.ray(h.p,t);if(ln.some(q=>occ.has(q)))continue;
         const path=grow(h,t,free,Math.max(MINL,Math.floor(Lmax*(.35+.65*R()**.4))));
         if(path.length<MINL)continue;
         put({cells:path,t,key:arrows.length});progress=true;break;
@@ -351,10 +360,10 @@ function generate(B,Lmax,R){
     }
     // push a head forward into the hole
     const ls=lanes.get(k);
-    if(ls)for(const A of ls)if(A.lane[0]===k&&A.cells.length<maxL&&hiLane([k],A)<A.key){dropLane(A);A.cells.push(C);occ.set(k,A);addLane(A);return true}
+    if(ls)for(const A of ls)if(A.lane[0]===k&&A.cells.length<maxL&&hiLane([k],A)<A.key&&(A.lane.length>1||exitOK())){dropLane(A);A.cells.push(C);occ.set(k,A);addLane(A);return true}
     // start a new arrow inside the empty region
-    for(const t of shuffle(B.tdirs(c.n),R)){
-      if(!B.ray(c.p,t))continue;const path=grow(c,t,free,Lmax);if(path.length<MINL)continue;
+    for(const t of dirs(c)){
+      const path=grow(c,t,free,Lmax);if(path.length<MINL)continue;
       const key=win(path,t);if(key===null)continue;
       put({cells:path,t,key});return true;
     }
@@ -364,7 +373,8 @@ function generate(B,Lmax,R){
       const i=A.cells.findIndex(q=>K(q.p)===nk),n=A.cells.length;
       // a) cells[0..i] + hole become a new arrow headed into the hole
       if(i+1>=MINL-1&&n-i-1>=MINL){
-        const part=A.cells.slice(0,i+1).concat([C]),t=dirFrom(A.cells[i],C);
+        const part=A.cells.slice(0,i+1).concat([C]);let t=dirFrom(A.cells[i],C);
+        if(t&&(B.ray(C.p,t)||[0]).length===0&&!exitOK())t=null;
         if(t){const keep=A.cells.slice(i+1),old=A.cells;A.cells=keep;
           const key=win(part,t);
           if(key!==null){put({cells:part,t,key});return true}
@@ -372,7 +382,8 @@ function generate(B,Lmax,R){
       }
       // b) hole + cells[i..] keep the head; cells[0..i-1] become a new arrow
       if(i>=MINL&&n-i+1>=MINL&&!A.lane.includes(k)&&hiLane([k])<A.key){
-        const rest=A.cells.slice(0,i),t=dirFrom(rest[rest.length-2],rest[rest.length-1]);
+        const rest=A.cells.slice(0,i);let t=dirFrom(rest[rest.length-2],rest[rest.length-1]);
+        if(t&&(B.ray(rest[rest.length-1].p,t)||[0]).length===0&&!exitOK())t=null;
         if(t){const old=A.cells;A.cells=[C].concat(old.slice(i));occ.set(k,A);
           const key=win(rest,t);
           if(key!==null){put({cells:rest,t,key});return true}
@@ -384,15 +395,15 @@ function generate(B,Lmax,R){
   const fillAll=()=>{for(let ch=true;ch;){ch=false;for(const k of shuffle(keys,R))if(!occ.has(k)&&tryCell(k))ch=true}};
   fillAll();
   // 3. stubborn holes: lift a neighbouring arrow and rebuild the region; undo if that fails
-  const rebuild=()=>{occ.clear();lanes.clear();for(const a of arrows){a.cells.forEach(c=>occ.set(K(c.p),a));addLane(a)}};
-  for(let pass=0;pass<4;pass++){
+  const rebuild=()=>{occ.clear();lanes.clear();ex=0;for(const a of arrows){a.cells.forEach(c=>occ.set(K(c.p),a));addLane(a)}};
+  const fix=(P=4,TR=3)=>{for(let pass=0;pass<P;pass++){
     const hs=keys.filter(k=>!occ.has(k));if(!hs.length)break;
     for(const h of hs){
       if(occ.has(h))continue;const c=B.cells.get(h);
       const nbs=shuffle([...new Set(B.tdirs(c.n).map(d=>occ.get(K(B.step(c.p,c.n,d).p))).filter(Boolean))],R);
       let done=false;
       for(const A of nbs){
-        for(let tr=0;tr<3&&!done;tr++){
+        for(let tr=0;tr<TR&&!done;tr++){
           const snap=arrows.map(a=>[a,a.cells.slice()]),need=[h,...A.cells.map(q=>K(q.p))];
           arrows.splice(arrows.indexOf(A),1);rebuild();fillAll();
           if(need.every(k=>occ.has(k)))done=true;
@@ -401,22 +412,46 @@ function generate(B,Lmax,R){
         if(done)break;
       }
     }
-  }
+  }};
+  // cells that only an exit can cover: allow the few extra free arrows they need
+  if(occ.size<B.cells.size&&FR<1){fix(1,1);relax=true;fillAll()}
+  fix();
+  // 3b. hard levels: an arrow that starts free (head on an edge, pointing out) is turned around when its tail end has a lane through other arrows
+  if(FR<1){rebuild();for(const A of arrows.slice()){if(A.lane.length)continue;const c=A.cells,n=c.length;
+    const t=dirFrom(c[1],c[0]);if(!t)continue;const ln=B.ray(c[0].p,t),ks=new Set(c.map(q=>K(q.p)));
+    if(!ln||!ln.length||ln.some(k=>ks.has(k)))continue;
+    dropLane(A);const lo=hiLane([...ks]),hi=loOcc(ln);
+    if(lo<hi){A.cells=c.slice().reverse();A.t=t;A.key=pickKey(lo,hi)}addLane(A)}}
   // 4. join short arrows end to end into long winding ones: B's head meets A's tail, the pair keeps A's head and key.
   //    Allowed only if no other arrow's lane over B's cells needs B gone before A.
   rebuild();
-  for(let ch=true,it=0;ch&&it<8;it++){ch=false;
+  const MB=hard?32:8,IT=hard?30:8;
+  for(let ch=true,it=0;ch&&it<IT;it++){ch=false;
     for(const B of shuffle(arrows.slice(),R)){if(!arrows.includes(B))continue;
-      const h=hk(B),bk=B.cells.map(c=>K(c.p));
-      for(const d of shuffle(B.tdirs?[]:B_dirs(h),R)){
-        const nk=K(B_step(h,d).p),A=occ.get(nk);
-        if(!A||A===B||K(A.cells[0].p)!==nk)continue;
-        const n=A.cells.length+B.cells.length;if(n>maxL||(A.cells.length>=8&&B.cells.length>=8))continue;
-        if(bk.some(k=>A.lane.includes(k))||hiLane(bk,B)>=A.key)continue;
-        dropLane(B);arrows.splice(arrows.indexOf(B),1);A.cells=B.cells.concat(A.cells);bk.forEach(k=>occ.set(k,A));ch=true;break}}}
+      const bk=B.cells.map(c=>K(c.p));
+      // B joins in front of A's tail either head first or, reversed, tail first
+      for(const end of shuffle([1,0],R)){const h=end?hk(B):B.cells[0];let done=false;
+        for(const d of shuffle(B_dirs(h),R)){
+          const nk=K(B_step(h,d).p),A=occ.get(nk);
+          if(!A||A===B||K(A.cells[0].p)!==nk)continue;
+          const n=A.cells.length+B.cells.length;if(n>maxL||(A.cells.length>=MB&&B.cells.length>=MB))continue;
+          if(bk.some(k=>A.lane.includes(k)))continue;
+          // the joined arrow may take any removal order that keeps the rule: after every arrow whose lane crosses it, before every arrow in its lane
+          const lo=hiLane(bk.concat(A.cells.map(c=>K(c.p))),B),hi=loOcc(A.lane);if(!(lo<hi))continue;
+          dropLane(B);arrows.splice(arrows.indexOf(B),1);A.key=pickKey(lo,hi);A.cells=(end?B.cells:B.cells.slice().reverse()).concat(A.cells);bk.forEach(k=>occ.set(k,A));ch=done=true;break}
+        if(done)break}}}
   arrows.sort((a,b)=>b.key-a.key);
   return{arrows:arrows.map(a=>({cells:a.cells,t:a.t})),fill:occ.size/B.cells.size};
 }
+
+// how easy a board is: share of arrows free at the start plus the average share free while it is solved one arrow at a time
+function freeScore(B,arr){
+  const occ=new Map();arr.forEach((a,j)=>a.cells.forEach(c=>occ.set(K(c.p),j)));
+  const lane=arr.map(a=>B.ray(a.cells[a.cells.length-1].p,a.t)),left=new Set(arr.keys());
+  const isF=j=>lane[j].every(k=>!occ.has(k));let f0=-1,sum=0,n=0;
+  while(left.size){const fr=[];for(const j of left)if(isF(j))fr.push(j);if(!fr.length)break;if(f0<0)f0=fr.length;sum+=fr.length;n++;
+    const j=fr[(n*7919)%fr.length];left.delete(j);arr[j].cells.forEach(c=>occ.delete(K(c.p)))}
+  return (f0+sum/n)/arr.length}
 
 /* ---------- renderer & scene ---------- */
 const cv=$('#c');
@@ -722,7 +757,12 @@ function loadLevel(i){
   clearLevel();lvl=i;setZap(false);
   const [name,shape,Lmax,d]=spec(i);
   board=makeBoard(shape);S=board.S;half=S.map(v=>v/2);radius=Math.hypot(...S)/2;
-  let best=null;for(let s=0;s<40;s++){const g=generate(board,Lmax,rng(i*1013+s*7+1));if(!best||g.fill>best.fill)best=g;if(g.fill>=1)break}
+  // hard levels: build a few complete boards and keep the one with the fewest free arrows along the way
+  let best=null,pick=null,ok=0;const t0=performance.now();
+  for(let s=0;s<40;s++){const g=generate(board,Lmax,rng(i*1013+s*7+1),d);if(!best||g.fill>best.fill)best=g;
+    if(g.fill<1)continue;g.sc=freeScore(board,g.arrows);if(!pick||g.sc<pick.sc)pick=g;
+    if(d<2||++ok>=4||performance.now()-t0>(d===3?600:400))break}
+  if(pick)best=pick;
   themeI=i%THEMES.length;
   BR=clamp(.1+Math.max(...S)*.025,.17,.3);{const g=Math.sqrt(Math.max(1,Math.max(...S)/12));RW=.115*g;RH=.043*g;headGeo.dispose();headGeo=makeHead(g)}const th=THEMES[themeI];
   PB=shape.map(b=>({c:[0,1,2].map(a=>(b[a]+b[a+3])/2-half[a]),I:[0,1,2].map(a=>(b[a+3]-b[a])/2-BR)}));
