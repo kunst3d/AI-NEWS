@@ -784,15 +784,23 @@ const ENVCHUNK='uniform mat3 uEnvRot;\n'+THREE.ShaderChunk.envmap_physical_pars_
   .split('vec3 worldNormal = inverseTransformDirection( geometry.normal, viewMatrix );').join('vec3 worldNormal = uEnvRot * inverseTransformDirection( geometry.normal, viewMatrix );')
   .split('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );').join('reflectVec = uEnvRot * inverseTransformDirection( reflectVec, viewMatrix );');
 function envHook(sh){sh.uniforms.uEnvRot=ENVROT;sh.fragmentShader=sh.fragmentShader.replace('#include <envmap_physical_pars_fragment>',ENVCHUNK)}
-const tilt={on:false,b0:null,g0:null,rb:0,rg:0,b:0,g:0,mv:false};
-function onTilt(e){if(e.beta==null||e.gamma==null)return;tilt.rb=e.beta;tilt.rg=e.gamma;if(tilt.b0===null){tilt.b0=e.beta;tilt.g0=e.gamma}}
-function startTilt(){if(tilt.on||!store.gyro||typeof DeviceOrientationEvent==='undefined')return;
-  const go=()=>{tilt.on=true;tilt.b0=tilt.g0=null;addEventListener('deviceorientation',onTilt)};
-  if(typeof DeviceOrientationEvent.requestPermission==='function')   // iPhone: asks once, from a tap
-    DeviceOrientationEvent.requestPermission().then(r=>{if(r==='denied'){store.gyro=false;save();gyroLabel()}else go()}).catch(()=>{});
+const tilt={on:false,b0:null,g0:null,rb:0,rg:0,b:0,g:0,mv:false,got:false,blocked:false,asking:false};
+function onTilt(e){if(e.beta==null||e.gamma==null)return;if(!tilt.got){tilt.got=true;tilt.blocked=false;gyroLabel()}tilt.rb=e.beta;tilt.rg=e.gamma;if(tilt.b0===null){tilt.b0=e.beta;tilt.g0=e.gamma}}
+// Phones only send motion data to a page opened on its own (the installed app or the site): inside another page's frame,
+// such as an embedded preview, the browser withholds it. Then the pause menu says so instead of seeming to do nothing.
+function startTilt(loud){if(!store.gyro)return;
+  if(typeof DeviceOrientationEvent==='undefined'){noSensor(loud);return}
+  if(tilt.on){if(loud&&tilt.blocked)noSensor(true);return}
+  const go=()=>{tilt.on=true;tilt.b0=tilt.g0=null;addEventListener('deviceorientation',onTilt);
+    setTimeout(()=>{if(!tilt.got){tilt.blocked=true;gyroLabel();if(loud)noSensor(true)}},1500)};
+  if(typeof DeviceOrientationEvent.requestPermission==='function'){   // iPhone: asks once, and only from a tap
+    if(tilt.asking)return;tilt.asking=true;
+    DeviceOrientationEvent.requestPermission().then(r=>{tilt.asking=false;if(r==='denied'){store.gyro=false;save();gyroLabel();if(loud)toast('Movimento não autorizado. Libere em Ajustes do Safari para usar o reflexo móvel.',3200)}else go()})
+      .catch(()=>{tilt.asking=false;tilt.blocked=true;gyroLabel();if(loud)noSensor(true)})}
   else go()}
+function noSensor(loud){tilt.blocked=true;gyroLabel();if(loud)toast(window.self!==window.top?'O sensor de movimento é bloqueado nesta prévia. Abra o jogo pelo site ou pelo app instalado.':'Este aparelho não enviou dados de movimento.',3600)}
 addEventListener('touchend',()=>startTilt());addEventListener('click',()=>startTilt()); // the first tap anywhere also turns it on (the iPhone wants a tap to ask)
-function stopTilt(){tilt.on=false;removeEventListener('deviceorientation',onTilt);tilt.b0=tilt.g0=null}
+function stopTilt(){tilt.on=false;removeEventListener('deviceorientation',onTilt);tilt.b0=tilt.g0=null;tilt.got=tilt.blocked=false}
 const tq=new THREE.Quaternion(),te=new THREE.Euler(),tm=new THREE.Matrix4();
 function stepTilt(dt){ // returns true while the lights are still moving
   let tb=0,tg=0;
@@ -1357,7 +1365,7 @@ function hideToast(){$('#toast').classList.remove('on')}
 const panels=['#pWin','#pFail','#pPause'];
 function closePanels(){for(const p of panels)$(p).classList.remove('on')}
 function soundLabel(){$('#bSound').textContent='Som: '+(muted?'desligado':'ligado');gyroLabel()}
-function gyroLabel(){$('#bGyro').textContent='Reflexo móvel: '+(store.gyro?'ligado':'desligado')}
+function gyroLabel(){$('#bGyro').textContent='Reflexo móvel: '+(!store.gyro?'desligado':tilt.blocked?'sem sensor':'ligado')}
 function homeInfo(){$('#bPlay').textContent=RUNB?'Continuar · Nível '+(lvl+1):store.lv>0?'Continuar · Nível '+(store.lv+1):'Jogar';updHud()}
 function goHome(){saveRun();closePanels();state='home';document.body.classList.add('hidden-ui');$('#home').classList.remove('off');openHome()}
 // the home screen shows the level in progress if there is one, otherwise the next level to play
@@ -1371,7 +1379,7 @@ $('#bResume').onclick=()=>{closePanels();state='play'};
 $('#bPRestart').onclick=()=>startLevel(lvl);
 $('#bHome').onclick=goHome;$('#bFailHome').onclick=goHome;
 $('#bView').onclick=()=>{closePanels();state='play';recenter()};
-$('#bGyro').onclick=()=>{store.gyro=!store.gyro;save();gyroLabel();if(store.gyro)startTilt();else stopTilt()};
+$('#bGyro').onclick=()=>{if(store.gyro&&tilt.blocked){startTilt(true);return}store.gyro=!store.gyro;save();gyroLabel();if(store.gyro)startTilt(true);else stopTilt()};
 $('#bSound').onclick=()=>{muted=!muted;store.muted=muted;save();soundLabel();if(!muted)tone(660,.12,'triangle',.12)};
 $('#bHint').onclick=hint;$('#bTime').onclick=addTime;$('#bZap').onclick=zapBtn;
 $('#bNext').onclick=()=>startLevel(lvl+1);
