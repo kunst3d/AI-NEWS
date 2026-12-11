@@ -843,6 +843,9 @@ try{if(THREE.EffectComposer&&THREE.UnrealBloomPass&&THREE.GammaCorrectionShader)
   composer.addPass(new THREE.RenderPass(scene,camera));
   bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.9,0,.76);composer.addPass(bloom);
   bloom.compositeMaterial.uniforms.bloomFactors.value=[.85,.85,.55,.28,.1]; // keep the glow close to the edges so the ink lines stay dark
+  // a soft start for the glow: with the stock hard cut-off, parts of a rim just above it glowed and parts just below did not,
+  // so the glow broke into pieces along the edges and the pieces flickered as the shape turned
+  bloom.threshold=.66;bloom.highPassUniforms.smoothWidth.value=.5;bloom.strength=1.15;   // a little stronger, so the glow is as rich as before
   composer.addPass(new THREE.ShaderPass(THREE.GammaCorrectionShader));
   // FXAA last, on the final colours: MSAA alone leaves steps where very bright rims meet dark lines (the HDR values are
   // averaged before they are clipped) and when the resolution drops on a slow phone; one cheap full-screen pass smooths both
@@ -1015,13 +1018,18 @@ bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);envHook(sh);
     col=mix(col,nc,m*amp*amp*.6);}
   col=pow(max(col,vec3(0.)),vec3(2.2));
   vec3 an=abs(normalize(vON));
-  float eR=1.-max(max(an.x,an.y),an.z),eW=fwidth(eR)*.75;   // the rim's soft edge never gets thinner than about a pixel, so far away it stays a line instead of breaking into dashes
+  float eR=1.-max(max(an.x,an.y),an.z),pw=max(fwidth(eR),1e-5);
+  // how many pixels wide the bevel is on screen: seen from far it shrinks to a pixel or less, and a line that thin, much
+  // brighter than white, pops on and off as the shape turns (the smoothing averages it before it is clipped) and the glow
+  // copies the popping. So the thinner it gets, the softer its edges and the more its brightness is held below the glow
+  float rimPx=.3/max(length(fwidth(vOP)),1e-5),near=smoothstep(.6,2.6,rimPx),eW=pw*mix(1.7,.75,near);   // bevel (~0.3 units) in pixels, the same all over the shape
   float edge=smoothstep(.03-eW,.16+eW,eR)*clamp(vFx.y,0.,1.);   // bevels of convex edges only
   float warm=pow(clamp(vFx.x,0.,1.),1.3);   // clamp: interpolation can dip just below 0 and pow() of a negative is NaN (black specks on phones)
   vec3 gold=pow(uG,vec3(2.2)),peach=pow(uO,vec3(2.2));
   float fr=pow(clamp(1.-abs(dot(normal,normalize(vViewPosition))),0.,1.),3.);
-  float cr=cy*cy*.65;vec3 rim=mix(gold*(1.95+fr*.6),pow(uC,vec3(2.2))*.85+vec3(.05),cr);                                   // the rim picks up the cyan near the top front edge
-  col=mix(col,mix(peach,gold,warm)*1.15,warm*(1.-cy*.7)*.8);                          // warm light bleeding in from the rims
+  float cr=cy*cy*.65;vec3 rim=mix(gold*(1.95+fr*.6),pow(uC,vec3(2.2))*.85+vec3(.05),cr);
+  rim=mix(min(rim,vec3(1.15)),rim,near);   // far away: a steady gold line that barely reaches the glow                                   // the rim picks up the cyan near the top front edge
+  col=mix(col,mix(peach,gold,warm)*1.15,min(warm*(1.-cy*.7)*.8*mix(1.4,1.,near),.95));   // far away the soft gold bleed carries more of the rim's colour                          // warm light bleeding in from the rims
   // a finished side turns glowing yellow, with a slow shimmer and a flash when it completes
   vec3 yel=pow(vec3(1.,.87,.3),vec3(2.2))*(1.3+.15*sin(uT*2.2+vOP.x*.7+vOP.y*.5-vOP.z*.6)+max(vDone-1.,0.)*2.2);
   col=mix(col,yel,clamp(vDone,0.,1.)*.9);
@@ -1031,7 +1039,7 @@ bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);envHook(sh);
   vec3 rW=uEnvRot*inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
   vec3 sh=pow(vec3(1.,.91,.56),vec3(2.2))*pow(max(dot(rW,normalize(vec3(.3,.6,.75))),0.),14.)+pow(vec3(1.,.66,.89),vec3(2.2))*pow(max(dot(rW,normalize(vec3(-.7,.05,.72))),0.),14.)*.85
          +pow(vec3(.59,.96,1.),vec3(2.2))*pow(max(dot(rW,normalize(vec3(.6,-.4,.7))),0.),14.)*.85;   // set around the line of sight, so the faces in view catch them
-  totalEmissiveRadiance=mix(col*.84+fr*col*.15+sh*.26*(1.-clamp(vDone,0.,1.)),rim,edge);`)};
+  totalEmissiveRadiance=mix(col*.84+fr*col*.15+sh*.26*(1.-clamp(vDone,0.,1.)),rim,edge*mix(.85,1.,near));   // far away the thin line is partly see-through, so its edges pop less`)};
 /* ---------- arrow ribbons ---------- */
 const PROF=7,LIFT=.013;let RW=.115,RH=.043; // widened on finer grids so lines keep their on-screen weight
 function fillet(raw,r=.25){ // round the corners of the cell path, including folds over edges
