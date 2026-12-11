@@ -169,8 +169,6 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 #dhl{position:absolute;top:5px;bottom:5px;width:calc((100% - 22px)/4);left:calc(5px + var(--k,0) * ((100% - 22px)/4 + 4px));border-radius:17px;transition:left .35s cubic-bezier(.3,1.35,.5,1);
   background:linear-gradient(180deg,#b07cff,#6a35e6);box-shadow:0 0 10px rgba(190,140,255,.8),inset 0 2px 4px rgba(255,255,255,.45)}
 #bPlay small{display:block;margin-top:-4px;font-size:14px;font-weight:700;opacity:.92;text-shadow:0 1px 0 #a3420f}
-.gtog{margin:4px 0 14px!important}
-.gset{display:grid;gap:12px;margin:0 0 16px;transition:opacity .25s}.gset.off{opacity:.35;pointer-events:none}
 .sl{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:10px;font-size:17px;text-align:left}
 .sl input{-webkit-appearance:none;appearance:none;width:100%;height:30px;margin:0;background:none;touch-action:pan-x}
 .sl input::-webkit-slider-runnable-track{height:10px;border-radius:99px;background:linear-gradient(90deg,rgba(255,255,255,.25),rgba(255,255,255,.55));box-shadow:inset 0 1px 3px rgba(40,10,120,.45),0 0 8px rgba(190,150,255,.5)}
@@ -178,6 +176,29 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 .sl input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-8px;border-radius:50%;border:2px solid #fff;background:radial-gradient(circle at 40% 30%,#fff3a0,#ffc634 55%,#e08a00);box-shadow:0 2px 6px rgba(90,30,0,.45),0 0 10px rgba(255,200,90,.8)}
 .sl input::-moz-range-thumb{width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:radial-gradient(circle at 40% 30%,#fff3a0,#ffc634 55%,#e08a00)}
 .gnote{margin:0!important;font-size:13px!important;opacity:.8;text-align:left}
+#fxo{position:fixed;left:0;top:0;width:100%;height:calc(100% + var(--gap,0px));pointer-events:none;z-index:50;display:none}
+#pFx .card{padding:30px 14px 16px}
+.fxscroll{max-height:calc(100vh - 250px);max-height:calc(100dvh - 250px);overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin:0 -4px;padding:0 4px;display:grid;gap:7px}
+.fxs{border-radius:16px;background:rgba(40,20,130,.26);box-shadow:inset 0 1px 0 rgba(255,255,255,.18);transition:background .2s}
+.fxs.open{background:rgba(40,20,130,.36)}
+.fxh{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 4px}
+.fxx{flex:1;display:flex;align-items:center;gap:6px;min-height:40px;padding:0 6px;border:0;background:none;cursor:pointer;font-size:17px;text-align:left}
+.fxx i{display:inline-block;width:14px;font-style:normal;font-size:22px;line-height:1;transition:transform .25s}
+.fxs.open .fxx i{transform:rotate(90deg)}
+.fxhudrow .fxx{padding-left:12px}
+.sw{position:relative;flex:none;width:50px;height:30px;border-radius:99px;border:2px solid rgba(255,255,255,.7);background:rgba(30,15,90,.45);cursor:pointer;padding:0;transition:background .2s}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(40,10,110,.5);transition:transform .22s cubic-bezier(.3,1.4,.5,1)}
+.sw.on{background:linear-gradient(180deg,#ffd36b,#ff8a3d);border-color:#fff3c0;box-shadow:0 0 10px rgba(255,190,90,.7)}
+.sw.on::after{transform:translateX(20px)}
+.fxb{display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s}
+.fxb>div{overflow:hidden;display:grid;gap:6px;padding:0 12px}
+.fxs.open .fxb{grid-template-rows:1fr}.fxs.open .fxb>div{padding:2px 12px 12px}
+.fxs.off .fxb .sl{opacity:.5}
+.fxb .sl{grid-template-columns:104px 1fr 40px;font-size:15px;gap:8px}
+.sl output{font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
+.fxsum{margin:10px 0 0!important;font-size:11px!important;line-height:1.35;opacity:.8;word-break:break-word;font-family:ui-monospace,Menlo,monospace;font-weight:600}
+#pFx .row .cta{margin-top:10px}
+
 .how{list-style:none;margin:6px 0 18px;padding:0;text-align:left;display:grid;gap:12px}
 .how li{display:flex;gap:12px;align-items:flex-start;font-size:16px;line-height:1.3;text-shadow:0 1px 0 #3b2690}
 .how b{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:17px;background:linear-gradient(180deg,#ffd36b,#ff8a3d);text-shadow:0 1px 0 #a3420f;box-shadow:0 0 10px rgba(255,190,90,.8)}
@@ -257,16 +278,14 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
   </ol>
   <button class="cta" id="bHelpOk">Entendi</button>
 </div></div>
-<div class="panel" id="pGrain"><div class="card">
-  <div class="ribbon t">Grão de filme</div>
-  <button class="cta alt gtog" id="gOn">Grão: ligado</button>
-  <div class="gset" id="gSet">
-    <label class="sl t"><span>Intensidade</span><input type="range" min="0" max="1" step=".01" id="gAmt"></label>
-    <label class="sl t"><span>Tamanho</span><input type="range" min="0" max="1" step=".01" id="gSize"></label>
-    <label class="sl t"><span>Cor</span><input type="range" min="0" max="1" step=".01" id="gCol"></label>
-    <p class="gnote">Cor no mínimo: grão só de brilho, como filme preto e branco.</p>
+<div class="panel" id="pFx"><div class="card">
+  <div class="ribbon t">Efeitos retrô</div>
+  <div class="fxscroll">
+    <div class="fxs fxhudrow"><div class="fxh"><span class="fxx t">Afetar a interface</span><button class="sw" id="fxHud" aria-label="Afetar a interface"></button></div></div>
+    <div id="fxList"></div>
   </div>
-  <button class="cta" id="bGrainOk">Pronto</button>
+  <p class="fxsum" id="fxSum"></p>
+  <div class="row"><button class="cta alt" id="fxOff">Desligar tudo</button><button class="cta" id="bFxOk">Pronto</button></div>
 </div></div>
 <div class="panel" id="pWin"><div class="card">
   <div class="ribbon t" id="winR">Nível 1</div>
@@ -288,7 +307,7 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
   <button class="cta" id="bResume">Continuar</button>
   <div class="row"><button class="cta alt" id="bSound">Som: ligado</button><button class="cta alt" id="bView">Centralizar</button></div>
   <button class="cta alt" id="bGyro">Reflexo móvel: ligado</button>
-  <button class="cta alt" id="bGrain">Grão de filme</button>
+  <button class="cta alt" id="bFx">Efeitos retrô</button>
   <div class="row"><button class="cta alt" id="bPRestart">Reiniciar</button><button class="cta alt" id="bHome">Menu</button></div>
   <p id="vInfo" style="font-size:11px;opacity:.5;margin:10px 0 0"></p>
 </div></div>
@@ -823,7 +842,7 @@ function genLevel(i){
 <script>
 {
 const $=s=>document.querySelector(s),V3=THREE.Vector3;
-const store={lv:0,coins:500,best:{},muted:false,gyro:true,bt:{t:2,z:3},grain:{on:true,amt:.3,size:.25,col:.25}};
+const store={lv:0,coins:500,best:{},muted:false,gyro:true,bt:{t:2,z:3}};
 try{Object.assign(store,JSON.parse(localStorage.getItem('setalivre3d_v3')||'{}'))}catch(e){}
 // progress per difficulty; saves from before difficulties were chosen carry over to where they had got to
 if(!Array.isArray(store.lvD)){const L=store.lv||0;store.lvD=INTRO.map((I,t)=>t===3?Math.max(0,L-9):I.filter(k=>k<L).length);store.dif=L>=9?3:L>=5?2:L>=2?1:0}
@@ -909,7 +928,36 @@ function stepTilt(dt){ // returns true while the lights are still moving
   for(const [L,p] of LBASE)L.position.copy(p).applyQuaternion(tq);
   tm.makeRotationFromQuaternion(tq).transpose();ENVROT.value.setFromMatrix4(tm);return true}
 // HDR bloom: the gold bevels are brighter than 1 and bleed light like neon tubes
-let composer=null,bloom=null,HDR=false,fxaa=null,glass=null,blurP=null,grainP=null;const GN=24;
+/* the parts of the retro look that only lay something over the picture (grain, vignette, scan lines, flicker, dust and
+   scratches) are one piece of shader code, used in the last 3D step or, when they should cover the interface too, on a
+   see-through layer above everything */
+const VSQ='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
+const OVN=['uSeed','uFrame','uPr','uT','uGOn','uGAmt','uGSize','uGCol','uVig','uVigS','uLin','uLinS','uFlk','uDust'];
+const ovUniforms=()=>{const u={uRes:{value:new THREE.Vector2(1,1)}};OVN.forEach(k=>u[k]={value:0});u.uPr.value=1;return u};
+const OVGL=`uniform vec2 uRes;uniform float ${OVN.join(',')};
+float h(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973)+uSeed);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z)*2.-1.;}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i),h(i+vec2(1,0)),u.x),mix(h(i+vec2(0,1)),h(i+1.),u.x),u.y);}
+float hs(float n){return fract(sin(n)*43758.5453);}
+// film grain: grain-sized clumps in two layers turned against each other, a new pattern every film frame, mostly brightness
+vec3 grain(vec2 fc){vec2 p=fc/(uPr*uGSize);const mat2 R=mat2(.8,-.6,.6,.8);
+  vec3 N=vec3(vn(p)*.75+vn(R*p*1.73+19.7)*.5);
+  if(uGCol>.01)N=mix(N,vec3(vn(R*p+71.3),vn(p*1.11+5.9),vn(R*p*.93+33.1))*1.15,uGCol*.6);
+  return N*uGAmt*.11;}
+// how much to darken (x) and to brighten toward white (y) at this pixel
+vec2 ovl(vec2 uv,vec2 fc){float d=0.,b=0.;
+  if(uVig>0.){float r=length((uv-.5)*vec2(1.,uRes.y/uRes.x*.8+.2))*1.45;d=uVig*.85*smoothstep(.85-uVigS*.65,1.3,r);}   // lens falloff toward the corners
+  if(uLin>0.){float s=.5+.5*cos(6.2832*fc.y/(uPr*(1.6+uLinS*3.4)));d=1.-(1.-d)*(1.-uLin*.5*s*s);}                 // the gaps between a tube's scan lines
+  if(uFlk>0.){float f=(hs(uFrame*1.37+.5)-.5)*uFlk*.2+sin(uT*31.)*uFlk*.015;if(f<0.)d=1.-(1.-d)*(1.+f);else b=f;}   // the projector lamp wavering
+  if(uDust>0.){vec2 P=uv*uRes;
+    for(int k=0;k<6;k++){float s=uFrame*7.13+float(k)*13.71;if(hs(s)>uDust*.55)continue;            // specks of dust, one frame each
+      vec2 c=vec2(hs(s+1.1),hs(s+2.3))*uRes;float rad=(.8+hs(s+3.7)*2.8+uDust*1.5)*uPr,q=length((P-c)*vec2(1.,.75+hs(s+4.)*.5));
+      float a=smoothstep(rad,rad*.35,q)*.6;if(hs(s+5.)<.8)d=1.-(1.-d)*(1.-a);else b=max(b,a*.7);}
+    for(int k=0;k<2;k++){float L=6.+float(k)*5.,id=floor(uFrame/L),s=id*3.31+float(k)*17.;if(hs(s)>uDust*.7)continue;  // scratches that run for a few frames
+      float x=(hs(s+1.)+(uFrame-id*L)*.0009+sin(uv.y*7.+id)*.003)*uRes.x,w=(.5+hs(s+2.))*uPr;
+      float a=smoothstep(w,0.,abs(P.x-x))*(.35+.35*sin(uv.y*13.+id*2.))*smoothstep(.0,.2,uv.y-hs(s+3.)*.6);
+      if(k==0)d=1.-(1.-d)*(1.-a*.7);else b=max(b,a*.6);}}
+  return vec2(d,b);}`;
+let composer=null,bloom=null,HDR=false,fxaa=null,glass=null,blurP=null,fxA=null,fxB=null;const GN=24;
 try{if(THREE.EffectComposer&&THREE.UnrealBloomPass&&THREE.GammaCorrectionShader){
   const gl2=renderer.capabilities.isWebGL2;HDR=gl2&&renderer.extensions.has('EXT_color_buffer_float');
   const RT=gl2&&THREE.WebGLMultisampleRenderTarget?THREE.WebGLMultisampleRenderTarget:THREE.WebGLRenderTarget;
@@ -941,6 +989,24 @@ try{if(THREE.EffectComposer&&THREE.UnrealBloomPass&&THREE.GammaCorrectionShader)
     render(r,wb,rb){if(!this.on)return;const m=this.mat.uniforms;let src=rb.texture;
       for(let i=0;i<3;i++){m.t.value=src;m.dir.value.set((i+1)/this.w,0);r.setRenderTarget(this.a);this.q.render(r);
         m.t.value=this.a.texture;m.dir.value.set(0,(i+1)/this.h);r.setRenderTarget(this.b);this.q.render(r);src=this.b.texture}}}
+  /* retro / analog look, in two steps around the glass so the glass panes always sit under their own labels:
+     before the glass, what moves the picture (tube curvature, tape wobble and tracking band, projector weave);
+     after it, what changes colour and texture (lens fringes, tape colour smear, film colour, and, unless they are
+     to cover the interface too, grain, vignette, scan lines, flicker, dust and scratches) */
+  fxA=new THREE.ShaderPass({uniforms:{tDiffuse:{value:null},uRes:{value:new THREE.Vector2(1,1)},uCurve:{value:0},uWob:{value:0},uTrack:{value:0},uT:{value:0},uSeed:{value:0},uWeave:{value:new THREE.Vector2()}},
+    vertexShader:VSQ,fragmentShader:`uniform sampler2D tDiffuse;uniform vec2 uRes,uWeave;uniform float uCurve,uWob,uTrack,uT,uSeed;varying vec2 vUv;
+      float h1(float x){return fract(sin(x*12.9898+uSeed*78.233)*43758.5453);}
+      void main(){vec2 uv=vUv;
+        if(uCurve>0.){vec2 q=uv*2.-1.;q*=1.+(q.yx*q.yx)*uCurve*.24;uv=q*.5+.5;}  // a bulging tube: lines bow out toward the edges
+        uv+=uWeave;
+        float y=uv.y*uRes.y,off=0.,band=0.;
+        if(uWob>0.)off+=uWob*(sin(uv.y*9.+uT*1.7)*.0016+sin(uv.y*41.-uT*3.3)*.0006+(h1(floor(y/2.))-.5)*.0011);
+        if(uTrack>0.){float d=abs(uv.y-(1.-fract(uT*.06+.3)));band=smoothstep(.07,0.,d)*uTrack;off+=band*(h1(floor(y/3.)+7.)-.5)*.035;}
+        uv.x+=off;vec3 c=texture2D(tDiffuse,uv).rgb;
+        if(band>0.){float n=h1(floor(y/2.)*1.31+floor(uv.x*uRes.x/4.)*.173);c=mix(c,vec3(.15+n*.85),band*.45*step(.6,n));c*=1.-band*.15;}
+        if(uCurve>0.){float e=.003+uCurve*.008;vec2 m=smoothstep(vec2(0.),vec2(e),uv)*smoothstep(vec2(0.),vec2(e),1.-uv);c*=m.x*m.y;}
+        gl_FragColor=vec4(c,1.);}`});
+  composer.addPass(fxA);
   blurP=new BlurPass();composer.addPass(blurP);
   glass=new THREE.ShaderPass({uniforms:{tDiffuse:{value:null},tBlur:{value:null},uR:{value:[...Array(GN)].map(()=>new THREE.Vector4(-1e4,-1e4,1,1))},
     uK:{value:[...Array(GN)].map(()=>new THREE.Vector4())},uC:{value:[...Array(GN)].map(()=>new THREE.Vector4())},uE:{value:[...Array(GN)].map(()=>new THREE.Vector4())},uF:{value:[...Array(GN)].map(()=>new THREE.Vector4())},uN:{value:0},uBlur:{value:0},
@@ -1020,27 +1086,26 @@ void main(){
   gl_FragColor=vec4(c,1.);}`});
   glass.uniforms.uEnvRot=ENVROT;   // ShaderPass copies its uniforms: hand it the live one, so tilting turns the glass highlights too
   composer.addPass(glass);
-  /* film grain, the very last step so it lies over everything drawn, glass included. Like real film:
-     - grains have a size: noise on a lattice a few pixels wide, smoothly blended, in two layers of different size turned
-       against each other, so no grid shows and the clumps look irregular;
-     - a fresh pattern 24 times a second, the film's own frame rate, whatever the screen's rate;
-     - strongest in the midtones, faint in deep shadows and bright highlights, where the film is saturated or bare;
-     - mostly in brightness, with some colour grain, as each of the three colour layers has grains of its own */
-  grainP=new THREE.ShaderPass({uniforms:{tDiffuse:{value:null},uSeed:{value:0},uAmt:{value:1},uSize:{value:2},uCol:{value:.3},uPr:{value:1}},
-    vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`uniform sampler2D tDiffuse;uniform float uSeed,uAmt,uSize,uCol,uPr;varying vec2 vUv;
-      float h(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973)+uSeed);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z)*2.-1.;}
-      float vn(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.);
-        return mix(mix(h(i),h(i+vec2(1,0)),u.x),mix(h(i+vec2(0,1)),h(i+1.),u.x),u.y);}
-      void main(){vec4 c=texture2D(tDiffuse,vUv);
-        vec2 p=gl_FragCoord.xy/(uPr*uSize);const mat2 R=mat2(.8,-.6,.6,.8);
-        float n=vn(p)*.75+vn(R*p*1.73+19.7)*.5;                       // two sizes of grain
-        vec3 N=vec3(n);
-        if(uCol>.01)N=mix(N,vec3(vn(R*p+71.3),vn(p*1.11+5.9),vn(R*p*.93+33.1))*1.15,uCol*.6);
-        float L=dot(c.rgb,vec3(.2126,.7152,.0722)),w=.12+.88*pow(clamp(4.*L*(1.-L),0.,1.),.65);
-        c.rgb=clamp(c.rgb+N*uAmt*w*.11,0.,1.);gl_FragColor=c;}`});
-  composer.addPass(grainP);
-}}catch(e){composer=null;grainP=null}
+  fxB=new THREE.ShaderPass({uniforms:Object.assign(ovUniforms(),{tDiffuse:{value:null},uAb:{value:0},uAbE:{value:0},uBleed:{value:0},uFilm:{value:0},uFade:{value:0},uSat:{value:.5},uTemp:{value:.5},uOv:{value:1}}),
+    vertexShader:VSQ,fragmentShader:OVGL+`uniform sampler2D tDiffuse;uniform float uAb,uAbE,uBleed,uFilm,uFade,uSat,uTemp,uOv;varying vec2 vUv;
+      const vec3 LUM=vec3(.2126,.7152,.0722);
+      vec3 toYIQ(vec3 c){return vec3(dot(c,vec3(.299,.587,.114)),dot(c,vec3(.596,-.274,-.322)),dot(c,vec3(.211,-.523,.312)));}
+      vec3 toRGB(vec3 y){return vec3(y.x+.956*y.y+.621*y.z,y.x-.272*y.y-.647*y.z,y.x-1.106*y.y+1.703*y.z);}
+      void main(){vec2 uv=vUv;vec3 c;
+        if(uAb>0.){vec2 d=uv-.5,o=d*mix(1.,length(d)*2.4,uAbE)*uAb*.022;   // red and blue land a little apart, more toward the edges
+          c=vec3(texture2D(tDiffuse,uv+o).r,texture2D(tDiffuse,uv).g,texture2D(tDiffuse,uv-o).b);}
+        else c=texture2D(tDiffuse,uv).rgb;
+        if(uBleed>0.){vec3 y=toYIQ(c);vec2 ch=y.yz;float ws=1.;   // tape keeps sharp brightness but smears colour to the right
+          for(int k=1;k<=4;k++){float w=1./float(k+1);ch+=toYIQ(texture2D(tDiffuse,uv-vec2(float(k)*uBleed*2.6*uPr/uRes.x,0.)).rgb).yz*w;ws+=w;}
+          c=toRGB(vec3(y.x,mix(y.yz,ch/ws*1.1,min(1.,uBleed*1.6))));}
+        if(uFilm>0.){float L=dot(c,LUM),t=(uTemp-.5)*2.;c=mix(vec3(L),c,uSat*2.);c*=vec3(1.+t*.1,1.+t*.015,1.-t*.13);
+          c=mix(c,vec3(.085,.065,.09)+c*.8,uFade);}                      // faded print: blacks lift, whites dim
+        c=clamp(c,0.,1.);
+        if(uOv>.5){vec2 o=ovl(uv,gl_FragCoord.xy);c*=1.-o.x;c+=(1.-c)*o.y;
+          if(uGOn>.5){float L=dot(c,LUM);c+=grain(gl_FragCoord.xy)*(.12+.88*pow(clamp(4.*L*(1.-L),0.,1.),.65));}}
+        gl_FragColor=vec4(clamp(c,0.,1.),1.);}`});
+  composer.addPass(fxB);
+}}catch(e){composer=null;fxA=fxB=null}
 BG.uLin.value=composer?1:0;
 if(glass)document.body.classList.add('glassUI');
 // where the glass goes: read from the HUD's own boxes every frame, so it follows their animations and fades with them
@@ -1077,10 +1142,73 @@ function updGlass(){if(!GL_EL.length)glassSetup();const U=glass.uniforms,sx=cv.w
   const op=new Map();
   for(const [el,gr,rad,tc,box,lay,bw,ha,gl,wa=0,wm=0] of GL_EL){if(!op.has(box))op.set(box,+getComputedStyle(box).opacity);add(el,gr,rad,tc,op.get(box),lay,bw,ha,gl,1,wa,wm)}
   U.uN.value=n;U.uPr.value=sx;U.uRes.value.set(cv.width,cv.height)}
-function render(){if(composer){if(glass)updGlass();if(grainP&&grainP.enabled){const U=grainP.uniforms,f=Math.floor(performance.now()/1000*24);U.uSeed.value=f*.618034%1*9.7;U.uPr.value=renderer.getPixelRatio()}composer.render()}else renderer.render(scene,camera)}
-// grain settings: amount, grain size in screen points, colour share; each slider runs 0..1
-function applyGrain(){if(!grainP)return;const G=store.grain,U=grainP.uniforms;grainP.enabled=!!G.on;
-  U.uAmt.value=.15+G.amt*1.7;U.uSize.value=.6+G.size*2.6;U.uCol.value=G.col}
+function render(){if(composer){if(glass)updGlass();fxFrame();composer.render()}else renderer.render(scene,camera)}
+// the retro effects: every one can be turned on and off and has its own sliders (0..1, shown 0..100)
+const FXDEF=[
+  ['grain','Grão de filme',[['amt','Intensidade'],['size','Tamanho'],['col','Cor']],'Cor em 0: grão só de brilho, como filme preto e branco.'],
+  ['ab','Aberração cromática',[['amt','Intensidade'],['edge','Nas bordas']],'Vermelho e azul se separam, como numa lente antiga.'],
+  ['vig','Vinheta',[['amt','Intensidade'],['soft','Alcance']],'Os cantos escurecem, como em lentes e câmeras antigas.'],
+  ['film','Cor de filme',[['fade','Desbotado'],['sat','Saturação',1],['temp','Temperatura',1]],'Saturação e temperatura: 0 é o normal.'],
+  ['crt','TV de tubo',[['lines','Linhas'],['size','Espessura'],['curve','Curvatura']],'A curvatura não entorta os textos da interface.'],
+  ['vhs','Fita VHS',[['bleed','Borrão de cor'],['track','Faixa de ruído'],['wob','Ondulação']],''],
+  ['proj','Projetor de filme',[['weave','Tremor'],['flick','Cintilação'],['dust','Poeira e riscos']],'']];
+const FXD={hud:false,grain:{on:true,amt:.3,size:.25,col:.25},ab:{on:false,amt:.35,edge:.7},vig:{on:false,amt:.45,soft:.5},film:{on:false,fade:.3,sat:.42,temp:.6},
+  crt:{on:false,lines:.35,size:.3,curve:.3},vhs:{on:false,bleed:.4,track:.3,wob:.3},proj:{on:false,weave:.35,flick:.3,dust:.35}};
+{const o=store.fx||{};if(store.grain&&!o.grain)o.grain=store.grain;delete store.grain;
+ store.fx={hud:!!o.hud};for(const [k] of FXDEF)store.fx[k]=Object.assign({},FXD[k],o[k]||{})}
+const FX=store.fx,on=k=>FX[k].on;
+// the see-through layer over the whole screen, used when the effects should cover the interface too
+let ovC=null,ovG=null,ovP=null,ovU={};
+function ovInit(){if(ovG)return true;try{
+  ovC=document.createElement('canvas');ovC.id='fxo';document.body.appendChild(ovC);
+  const g=ovC.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false});if(!g)return false;
+  const sh=(t,src)=>{const s=g.createShader(t);g.shaderSource(s,src);g.compileShader(s);return s};
+  const p=g.createProgram();g.attachShader(p,sh(g.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
+  g.attachShader(p,sh(g.FRAGMENT_SHADER,'precision highp float;'+OVGL+`
+    void main(){vec2 fc=gl_FragCoord.xy,o=ovl(fc/uRes,fc);vec3 C=vec3(0.);float A=o.x;     // darkening: black laid over
+      C=o.y+C*(1.-o.y);A=o.y+A*(1.-o.y);                                                  // brightening: white laid over
+      if(uGOn>.5){vec3 g=grain(fc)*.75,P=max(g,0.);float n=max(0.,-dot(g,vec3(1./3.))),b=max(P.r,max(P.g,P.b));
+        C*=1.-n;A=n+A*(1.-n);if(b>0.){C=P+C*(1.-b);A=b+A*(1.-b);}}
+      gl_FragColor=vec4(C,A);}`));
+  g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))return false;g.useProgram(p);
+  const bf=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,bf);g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);
+  const al=g.getAttribLocation(p,'a');g.enableVertexAttribArray(al);g.vertexAttribPointer(al,2,g.FLOAT,false,0,0);
+  for(const k of [...OVN,'uRes'])ovU[k]=g.getUniformLocation(p,k);ovG=g;ovP=p;return true}catch(e){ovG=null;return false}}
+const ovAny=()=>on('grain')||on('vig')||on('proj')||(on('crt')&&FX.crt.lines>0);
+// the slider values become shader values; the shared overlay values go to whichever step draws them
+function ovVals(){const G=FX.grain;return{uGOn:on('grain')?1:0,uGAmt:.15+G.amt*1.7,uGSize:.6+G.size*2.6,uGCol:G.col,uVig:on('vig')?FX.vig.amt:0,uVigS:FX.vig.soft,
+  uLin:on('crt')?FX.crt.lines:0,uLinS:FX.crt.size,uFlk:on('proj')?FX.proj.flick:0,uDust:on('proj')?FX.proj.dust:0}}
+let fxCSS=null;
+function applyFx(){
+  const hud=FX.hud&&ovAny()&&ovInit();
+  if(fxB){const U=fxB.uniforms,v=ovVals();for(const k in v)U[k].value=v[k];U.uOv.value=hud?0:1;
+    U.uAb.value=on('ab')?FX.ab.amt:0;U.uAbE.value=FX.ab.edge;U.uBleed.value=on('vhs')?FX.vhs.bleed:0;
+    U.uFilm.value=on('film')?1:0;U.uFade.value=FX.film.fade;U.uSat.value=FX.film.sat;U.uTemp.value=FX.film.temp;
+    fxB.enabled=on('ab')||on('vhs')&&FX.vhs.bleed>0||on('film')||!hud&&ovAny()}
+  if(fxA){const U=fxA.uniforms;U.uCurve.value=on('crt')?FX.crt.curve:0;U.uWob.value=on('vhs')?FX.vhs.wob:0;U.uTrack.value=on('vhs')?FX.vhs.track:0;
+    fxA.enabled=U.uCurve.value>0||U.uWob.value>0||U.uTrack.value>0||on('proj')&&FX.proj.weave>0}
+  if(ovC)ovC.style.display=hud?'block':'none';
+  // the interface's own text and icons, when the effects cover it too: colour and fringes through CSS filters
+  document.body.classList.toggle('fxhud',!!FX.hud);
+  if(!fxCSS){fxCSS=document.createElement('style');document.head.appendChild(fxCSS)}
+  const f=[];if(FX.hud){
+    if(on('film')){const F=FX.film,t=(F.temp-.5)*2;f.push(`saturate(${(F.sat*2*(1-F.fade*.25)).toFixed(2)})`,`contrast(${(1-F.fade*.22).toFixed(2)})`,`brightness(${(1-F.fade*.08).toFixed(2)})`);
+      if(t>0)f.push(`sepia(${(t*.3).toFixed(2)})`);else if(t<0)f.push(`hue-rotate(${(t*12).toFixed(1)}deg)`)}
+    if(on('ab')&&FX.ab.amt>0){const x=(FX.ab.amt*(1.2+FX.ab.edge*1.6)).toFixed(1);f.push(`drop-shadow(-${x}px 0 0 rgba(255,30,70,.5))`,`drop-shadow(${x}px 0 0 rgba(30,190,255,.5))`)}
+    if(on('vhs')&&FX.vhs.bleed>0)f.push(`drop-shadow(${(FX.vhs.bleed*4).toFixed(1)}px 0 ${(FX.vhs.bleed*2).toFixed(1)}px rgba(255,60,120,.4))`)}
+  fxCSS.textContent=f.length?`.fxhud .top,.fxhud .hud,.fxhud .boost,.fxhud #home,.fxhud .toast,.fxhud .sban,.fxhud .panel .card{filter:${f.join(' ')}}`:''}
+// per frame: the film frame counter (24 a second), the projector weave, and the overlay layer when it is in use
+let fxW={x:0,y:0,f:-1};
+function fxFrame(){const t=performance.now()/1000,fr=Math.floor(t*24)%100000,seed=fr*.618034%1*9.7,pr=renderer.getPixelRatio();
+  if(fr!==fxW.f){fxW.f=fr;const w=on('proj')?FX.proj.weave:0,r=Math.random;   // the film sits a little differently in the gate each frame
+    fxW.x=w*(Math.sin(t*1.3)*.5+Math.sin(t*3.7+1.)*.25+(r()-.5)*.45)*2.2;fxW.y=w*(Math.sin(t*1.9+2.)*.5+(r()-.5)*.6+(r()<.03?2.5:0))*2.4}
+  if(fxA&&fxA.enabled){const U=fxA.uniforms;U.uT.value=t;U.uSeed.value=seed;U.uRes.value.set(cv.width,cv.height);U.uWeave.value.set(fxW.x/innerWidth,fxW.y/VH)}
+  const set=U=>{U.uSeed.value=seed;U.uFrame.value=fr;U.uPr.value=pr;U.uT.value=t};
+  if(fxB&&fxB.enabled){const U=fxB.uniforms;set(U);U.uRes.value.set(cv.width,cv.height)}
+  if(ovC&&ovC.style.display==='block'){const W=Math.round(innerWidth*pr),H=Math.round(VH*pr),g=ovG;
+    if(ovC.width!==W||ovC.height!==H){ovC.width=W;ovC.height=H}g.viewport(0,0,W,H);
+    const v=Object.assign(ovVals(),{uSeed:seed,uFrame:fr,uPr:pr,uT:t});for(const k in v)g.uniform1f(ovU[k],v[k]);g.uniform2f(ovU.uRes,W,H);
+    g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);g.drawArrays(g.TRIANGLES,0,3)}}
 
 let BR=.3,PB=[]; // bevel radius; the boxes centred on the pivot, shrunk by the bevel
 let sdf=()=>1;
@@ -1255,7 +1383,11 @@ function stepParticles(dt){
 
 /* ---------- sound ---------- */
 let AC=null,muted=!!store.muted,nbuf=null;
-function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume().catch(()=>{});return AC}
+function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state!=='running'&&AC.state!=='closed')AC.resume().catch(()=>{});return AC}
+/* iPhone: leaving the app, a call or another app's sound leaves the audio 'interrupted' (or silently dead while it says
+   running), and it never came back. Coming back to the app starts a fresh one, and every touch wakes it if needed */
+document.addEventListener('visibilitychange',()=>{if(document.hidden||!AC)return;try{AC.close()}catch(e){}AC=null});
+addEventListener('pointerdown',()=>{if(AC&&AC.state!=='running')ac()},true);
 function tone(f,dur,type='sine',vol=.18,to=0,delay=0){const a=ac();if(!a||muted)return;const t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(a.destination);o.start(t);o.stop(t+dur+.05)}
 function noise(dur,f0,f1,vol){const a=ac();if(!a||muted)return;if(!nbuf){nbuf=a.createBuffer(1,a.sampleRate,a.sampleRate);const d=nbuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
   const t=a.currentTime,s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=nbuf;f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+dur);
@@ -1652,7 +1784,7 @@ function zapBtn(){
 let toastT=0;
 function toast(t,ms=2500){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(hideToast,ms)}
 function hideToast(){$('#toast').classList.remove('on')}
-const panels=['#pWin','#pFail','#pPause','#pHelp','#pGrain'];
+const panels=['#pWin','#pFail','#pPause','#pHelp','#pFx'];
 function closePanels(){for(const p of panels)$(p).classList.remove('on')}
 function soundLabel(){$('#bSound').textContent='Som: '+(muted?'desligado':'ligado');gyroLabel()}
 function gyroLabel(){$('#bGyro').textContent='Reflexo móvel: '+(!store.gyro?'desligado':tilt.blocked?'sem sensor':'ligado')}
@@ -1671,21 +1803,36 @@ function startLevel(i){closePanels();state='play';clearRun();loadLevel(i)}
 $('#bPlay').onclick=()=>{ac();startTilt();$('#home').classList.add('off');document.body.classList.remove('hidden-ui');state='play';fit();
   if(RUNB)toast('Continuando de onde você parou.',2200);else if(lvl===0&&!store.lvD[0])toast('Toque numa seta. Ela sai pela borda se nada estiver no caminho.',4500)};
 $('#bRestart').onclick=()=>{if(state==='play')startLevel(lvl)};
-$('#bPause').onclick=()=>{if(state!=='play')return;state='pause';soundLabel();grainUI();$('#pTxt').textContent=DIFF[trk(lvl)]+' · Nível '+(num(lvl)+1)+' · o tempo está parado';$('#pPause').classList.add('on')};
+$('#bPause').onclick=()=>{if(state!=='play')return;state='pause';soundLabel();fxUI();$('#pTxt').textContent=DIFF[trk(lvl)]+' · Nível '+(num(lvl)+1)+' · o tempo está parado';$('#pPause').classList.add('on')};
 $('#bResume').onclick=()=>{closePanels();state='play'};
 $('#bPRestart').onclick=()=>startLevel(lvl);
 $('#bHome').onclick=goHome;$('#bFailHome').onclick=goHome;
 $('#bView').onclick=()=>{closePanels();state='play';recenter()};
 $('#bGyro').onclick=()=>{if(store.gyro&&tilt.blocked){startTilt(true);return}store.gyro=!store.gyro;save();gyroLabel();if(store.gyro)startTilt(true);else stopTilt()};
 $('#bSound').onclick=()=>{muted=!muted;store.muted=muted;save();soundLabel();if(!muted)tone(660,.12,'triangle',.12)};
-// film grain dialog, opened from the pause menu; every change shows at once behind it
-function grainUI(){const G=store.grain;$('#gOn').textContent='Grão: '+(G.on?'ligado':'desligado');$('#gSet').classList.toggle('off',!G.on);
-  $('#gAmt').value=G.amt;$('#gSize').value=G.size;$('#gCol').value=G.col;$('#bGrain').textContent='Grão de filme: '+(G.on?'ligado':'desligado');applyGrain()}
-$('#bGrain').onclick=()=>{grainUI();$('#pPause').classList.remove('on');$('#pGrain').classList.add('on')};
-$('#gOn').onclick=()=>{store.grain.on=!store.grain.on;save();grainUI()};
-for(const [id,k] of [['#gAmt','amt'],['#gSize','size'],['#gCol','col']])$(id).oninput=e=>{store.grain[k]=+e.target.value;applyGrain()},$(id).onchange=()=>save();
-$('#bGrainOk').onclick=()=>{save();$('#pGrain').classList.remove('on');$('#pPause').classList.add('on')};
-if(!grainP)$('#bGrain').style.display='none';
+// the retro effects dialog, opened from the pause menu: one fold-out section per effect, each with its own switch;
+// every change shows at once behind the dialog, and a short line at the bottom sums up the whole preset
+{const box=$('#fxList'),pc=v=>Math.round(v*100);
+  const sv=(k,sk,c)=>c?(pc(FX[k][sk])*2-100>0?'+':'')+(pc(FX[k][sk])*2-100):''+pc(FX[k][sk]);
+  box.innerHTML=FXDEF.map(([k,name,sl,note])=>`<div class="fxs" data-k="${k}"><div class="fxh"><button class="fxx t" aria-expanded="false"><i>›</i>${name}</button><button class="sw" aria-label="${name}"></button></div>
+    <div class="fxb"><div>${sl.map(([sk,lab,c])=>`<label class="sl t"><span>${lab}</span><input type="range" min="0" max="1" step=".01" data-s="${sk}"${c?' data-c="1"':''}><output></output></label>`).join('')}${note?`<p class="gnote">${note}</p>`:''}</div></div></div>`).join('');
+  function fxUI(){$('#fxHud').classList.toggle('on',FX.hud);$('#fxHud').setAttribute('aria-pressed',FX.hud);
+    for(const S of box.children){const k=S.dataset.k;S.classList.toggle('off',!on(k));const w=S.querySelector('.sw');w.classList.toggle('on',on(k));w.setAttribute('aria-pressed',on(k));
+      for(const I of S.querySelectorAll('input')){I.value=FX[k][I.dataset.s];I.nextElementSibling.textContent=sv(k,I.dataset.s,I.dataset.c)}}
+    $('#fxSum').textContent=FXDEF.map(([k,,sl])=>k.toUpperCase().slice(0,4)+' '+(on(k)?sl.map(([sk,,c])=>sv(k,sk,c)).join('/'):'–')).join(' · ')+(FX.hud?' · HUD':'');
+    const n=FXDEF.filter(([k])=>on(k)).length;$('#bFx').textContent='Efeitos retrô: '+(n?n+(n>1?' ligados':' ligado'):'desligados')}
+  window.fxUI=fxUI;
+  box.addEventListener('click',e=>{const S=e.target.closest('.fxs');if(!S)return;const k=S.dataset.k;
+    if(e.target.closest('.sw')){FX[k].on=!FX[k].on;save();applyFx();fxUI();if(FX[k].on&&!S.classList.contains('open'))S.querySelector('.fxx').click();return}
+    if(e.target.closest('.fxx')){const o=S.classList.toggle('open');S.querySelector('.fxx').setAttribute('aria-expanded',o)}});
+  box.addEventListener('input',e=>{const I=e.target,S=I.closest('.fxs');if(!S)return;const k=S.dataset.k;FX[k][I.dataset.s]=+I.value;
+    if(!FX[k].on)FX[k].on=true;applyFx();fxUI()});
+  box.addEventListener('change',()=>save());
+  $('#fxHud').onclick=()=>{FX.hud=!FX.hud;save();applyFx();fxUI()};
+  $('#fxOff').onclick=()=>{for(const [k] of FXDEF)FX[k].on=false;save();applyFx();fxUI()};
+  $('#bFx').onclick=()=>{fxUI();$('#pPause').classList.remove('on');$('#pFx').classList.add('on')};
+  $('#bFxOk').onclick=()=>{save();$('#pFx').classList.remove('on');$('#pPause').classList.add('on')};
+  if(!fxB)$('#bFx').style.display='none'}
 $('#bHint').onclick=hint;$('#bTime').onclick=addTime;$('#bZap').onclick=zapBtn;
 $('#bNext').onclick=()=>startLevel(lvl+1);
 $('#bAgain').onclick=()=>startLevel(lvl);
@@ -1826,7 +1973,7 @@ function frame(now){
   {const pu=.55+.45*Math.sin(clock*5);for(const A of arrows)if(A.alive&&!A.busy&&A.mat.userData.hit&&A!==pressed)A.mat.emissive.copy(A.mat.userData.em).multiplyScalar(pu)}
   tilt.mv=stepTilt(dt);stepGuide();stepParticles(dt);render();
 }
-homeInfo();document.body.classList.add('hidden-ui');applyGrain();
+homeInfo();document.body.classList.add('hidden-ui');applyFx();fxUI();
 addEventListener('visibilitychange',()=>{if(document.hidden)saveRun()});addEventListener('pagehide',saveRun);
 fit();openHome();requestAnimationFrame(frame);
 // installed as an app (served from a web host): the service worker keeps it up to date and playable offline
