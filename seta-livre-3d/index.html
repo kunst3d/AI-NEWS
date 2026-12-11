@@ -13,6 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Seta Livre">
+<script>if(navigator.standalone===true)document.documentElement.classList.add('app')</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap" rel="stylesheet">
 <style>
@@ -25,6 +26,10 @@
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 button{font-family:inherit;font-weight:800;color:#fff}
 html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Baloo 2',system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none;background:#f0708a}
+/* iPhone home-screen app: the page can be laid out one status bar shorter than the screen, leaving a bare strip at the
+   bottom; a root at least that much taller makes Safari use the whole screen */
+@media (display-mode:standalone),(display-mode:fullscreen){html{height:auto;min-height:calc(100% + env(safe-area-inset-top))}}
+html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 #bg{position:fixed;inset:0;bottom:calc(0px - var(--gap,0px));background:linear-gradient(180deg,#3d86d3 0%,#6976ce 24%,#ae62c4 46%,#cc5db5 62%,#df62a5 82%,#f8707e 100%)}
 #bg::after{content:"";position:absolute;inset:0;background:radial-gradient(130% 90% at 50% 50%,transparent 55%,rgba(40,20,110,.28))}
 #c{position:fixed;inset:0;width:100%;height:calc(100% + var(--gap,0px));display:block;touch-action:none}
@@ -1327,12 +1332,13 @@ const qDef=new THREE.Quaternion().setFromEuler(new THREE.Euler(.4,-.6,0,'XYZ'));
 var VH=innerHeight,vpProbe=null;
 function appGap(){
   // how tall a full-screen fixed box really is, measured, since Safari's window size and its fixed-box size can disagree
-  if(!vpProbe){vpProbe=document.createElement('div');vpProbe.style.cssText='position:fixed;left:0;top:0;width:1px;height:100%;pointer-events:none;visibility:hidden';document.body.appendChild(vpProbe)}
+  if(!vpProbe){vpProbe=document.createElement('div');vpProbe.style.cssText='position:fixed;left:0;top:0;width:1px;height:100%;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);pointer-events:none;visibility:hidden';document.body.appendChild(vpProbe)}
   const fixedH=vpProbe.getBoundingClientRect().height||innerHeight;
   const app=navigator.standalone===true||matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches;
   const full=app&&screen.height?(innerHeight>innerWidth?Math.max(screen.width,screen.height):Math.min(screen.width,screen.height)):fixedH;
   const g=Math.round(Math.max(full,innerHeight)-fixedH),gap=g>0&&g<=140?g:0;
-  const d=$('#vInfo');if(d)d.textContent=`tela ${Math.round(full)} · janela ${innerHeight} · fixo ${Math.round(fixedH)} · ajuste ${gap}${app?' · app':''}`;
+  document.documentElement.classList.toggle('app',app);
+  const d=$('#vInfo');if(d){const cs=getComputedStyle(vpProbe),vv=window.visualViewport;d.textContent=`tela ${Math.round(full)} · janela ${innerHeight} · fixo ${Math.round(fixedH)} · vv ${vv?Math.round(vv.height):'-'} · raiz ${Math.round(document.documentElement.getBoundingClientRect().height)} · topo ${parseFloat(cs.paddingTop)} · base ${parseFloat(cs.paddingBottom)} · ajuste ${gap}${app?' · app':''}`}
   return [gap,fixedH]}
 function fit(){
   const [gap,fixedH]=appGap();document.documentElement.style.setProperty('--gap',gap+'px');VH=Math.round(fixedH)+gap;
