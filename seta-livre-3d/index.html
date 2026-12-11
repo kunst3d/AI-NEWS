@@ -992,8 +992,10 @@ bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);envHook(sh);
   vec3 P=vOP/uH;
   // the colours drift slowly over the shape: the whole wash turns around the vertical axis (about a minute a turn),
   // and a soft wave rolls the lilac-to-pink bands up and down across it
-  {float ga=uT*.105,cg=cos(ga),sg=sin(ga);P.xz=vec2(cg*P.x-sg*P.z,sg*P.x+cg*P.z);
-   P.y+=.17*sin(uT*.23+P.x*1.7+P.z*1.3)+.08*sin(uT*.37-P.x*2.3+P.y*1.9);}
+  // (steady: the turn and the waves run at a constant pace, the waves travel instead of swinging back and forth)
+  vec3 P0=P;
+  {float ga=uT*.21,cg=cos(ga),sg=sin(ga);P.xz=vec2(cg*P.x-sg*P.z,sg*P.x+cg*P.z);
+   P.y+=.17*sin(P.x*1.7+P.z*1.3-uT*.46)+.08*sin(P.y*1.9-P.x*2.3-uT*.74);}
   // lilac at the top, violet in the middle, pink at the bottom; magenta toward the right; a cyan glow near the top front edge; peach at the lower left
   vec3 col=P.y>0.?mix(uV,uL,smoothstep(0.,.9,P.y)):mix(uV,uP,smoothstep(0.,-.95,P.y));
   col=mix(col,uM,smoothstep(.2,1.,P.x)*.72);
@@ -1001,6 +1003,16 @@ bodyMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,BU);envHook(sh);
   float cy=1.-smoothstep(.0,1.25,dc);
   col=mix(col,uC,cy*.92);
   col=mix(col,uO,smoothstep(.55,1.35,-P.y*.75-P.x*.55+P.z*.15)*.5);
+  // passing colours: two soft clouds roam over the shape, each fading in and out in turn (8 s each, half a cycle apart),
+  // and each time one comes back it wears the next of the shape's own colours: cyan, magenta, peach, lilac, pink
+  for(int k=0;k<2;k++){
+    float tt=uT/8.+float(k)*.5,id=floor(tt),fr=fract(tt),amp=sin(fr*3.14159);
+    float a=id*2.4+uT*.3+float(k)*3.1;
+    vec3 dir=normalize(vec3(cos(a),.55*sin(id*1.7+uT*.2),sin(a)));
+    float m=1.-smoothstep(.15,1.05,length(P0*.9-dir*.85));
+    float j=mod(id*3.+float(k)*2.,5.);
+    vec3 nc=j<.5?uC:j<1.5?uM:j<2.5?uO:j<3.5?uL:uP;   // only the game's own colours
+    col=mix(col,nc,m*amp*amp*.6);}
   col=pow(max(col,vec3(0.)),vec3(2.2));
   vec3 an=abs(normalize(vON));
   float eR=1.-max(max(an.x,an.y),an.z),eW=fwidth(eR)*.75;   // the rim's soft edge never gets thinner than about a pixel, so far away it stays a line instead of breaking into dashes
