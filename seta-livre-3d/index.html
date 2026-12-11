@@ -902,6 +902,10 @@ const ENVCHUNK='uniform mat3 uEnvRot;\n'+THREE.ShaderChunk.envmap_physical_pars_
   .split('vec3 worldNormal = inverseTransformDirection( geometry.normal, viewMatrix );').join('vec3 worldNormal = uEnvRot * inverseTransformDirection( geometry.normal, viewMatrix );')
   .split('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );').join('reflectVec = uEnvRot * inverseTransformDirection( reflectVec, viewMatrix );');
 function envHook(sh){sh.uniforms.uEnvRot=ENVROT;sh.fragmentShader=sh.fragmentShader.replace('#include <envmap_physical_pars_fragment>',ENVCHUNK)}
+// an arrow's line shows only up to the length in its 'grow' value (all of it, normally): the intro draws it out
+function arrowHook(sh){envHook(sh);sh.uniforms.uGrow=this.userData.grow;
+  sh.vertexShader='attribute float aS;varying float vS;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvS=aS;');
+  sh.fragmentShader='uniform float uGrow;varying float vS;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>','if(vS>uGrow)discard;\n#include <clipping_planes_fragment>')}
 const tilt={on:false,b0:null,g0:null,rb:0,rg:0,b:0,g:0,mv:false,got:false,blocked:false,asking:false};
 function onTilt(e){if(e.beta==null||e.gamma==null)return;if(!tilt.got){tilt.got=true;tilt.blocked=false;gyroLabel()}tilt.rb=e.beta;tilt.rg=e.gamma;if(tilt.b0===null){tilt.b0=e.beta;tilt.g0=e.gamma}}
 // Phones only send motion data to a page opened on its own (the installed app or the site): inside another page's frame,
@@ -1497,17 +1501,21 @@ function ribbon(pts){
     if(i===0)for(const [o,sc] of CAPS)rings.push({p:P[0].p.clone().addScaledVector(T,-o*RW),B:Bv.clone(),N:Nv.clone(),sc});
     rings.push({p:P[i].p,B:Bv.clone(),N:Nv.clone(),sc:1,T:T.clone()});
   }
+  // arc length along the line at every ring (the rounded tail's rings sit just behind 0): the intro reveals the line up to a length
+  const al=new Float32Array(rings.length*PROF);{let L=0,q=null,k=0;for(const r of rings){if(r.T){if(q)L+=r.p.distanceTo(q);q=r.p}
+    al.fill(r.T?L:-(CAPS[k]?CAPS[k][0]:0)*RW,k*PROF,k*PROF+PROF);k++}}
   const pos=new Float32Array(rings.length*PROF*3),idx=[];
   rings.forEach((r,k)=>{for(let j=0;j<PROF;j++){const a=Math.PI*j/(PROF-1),x=RW*r.sc*Math.cos(a),y=LIFT+RH*r.sc*Math.sin(a),o=(k*PROF+j)*3;
     pos[o]=r.p.x+r.B.x*x+r.N.x*y;pos[o+1]=r.p.y+r.B.y*x+r.N.y*y;pos[o+2]=r.p.z+r.B.z*x+r.N.z*y}});
   for(let k=0;k<rings.length-1;k++)for(let j=0;j<PROF-1;j++){const a=k*PROF+j,b=a+PROF;idx.push(a,b,a+1,a+1,b,b+1)}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('aS',new THREE.BufferAttribute(al,1));g.setIndex(idx);g.computeVertexNormals();
   const e=rings[rings.length-1];
   return{g,segs:rings.length-1,end:{p:e.p,T:e.T,B:e.B,N:e.N}};
 }
 let HL=.4;
 function makeHead(g){const s=new THREE.Shape(),w=.23*g,b=-.03*g,h=.4*Math.min(g,1.12);HL=h;s.moveTo(-w,b);s.lineTo(w,b);s.lineTo(0,h);s.closePath();
-  return headNormals(new THREE.ExtrudeGeometry(s,{depth:.033*g,bevelEnabled:true,bevelThickness:.014*g,bevelSize:.016*g,bevelSegments:2}))}
+  const G=headNormals(new THREE.ExtrudeGeometry(s,{depth:.033*g,bevelEnabled:true,bevelThickness:.014*g,bevelSize:.016*g,bevelSegments:2}));
+  G.setAttribute('aS',new THREE.BufferAttribute(new Float32Array(G.attributes.position.count),1));return G}
 // the head's back wall sits where the line runs in: shade it like the top so the joint shows no light seam
 function headNormals(g){const N=g.attributes.normal;for(let i=0;i<N.count;i++)if(N.getY(i)<-.25){N.setXYZ(i,0,0,1)}N.needsUpdate=true;return g}
 let headGeo=makeHead(1);
@@ -1585,7 +1593,7 @@ const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 /* ---------- game state ---------- */
 let board,arrows=[],grid=new Map(),body=null,S=[3,3,3],half=[1.5,1.5,1.5],radius=3,lvl=0,hearts=4,alive=0,total=0,combo=0,lastT=0,mistakes=0;
 const pan=new V3();let state='home',zoom=1,baseDist=12,shake=0,clock=0,pressed=null,timeLeft=60,timerOn=false,readyN=0,zapMode=false,lastEmpty=0,themeI=0;
-const tw=[],tween=(dur,fn,done,delay=0)=>tw.push({t:-delay,dur,fn,done});
+const tw=[],tween=(dur,fn,done,delay=0)=>tw.push({t:-delay,dur,fn,done}),after=(d,f)=>tween(.001,()=>{},f,d);   // after: on the game's clock, so it keeps step with the animations on a slow phone
 const heartSVG='<svg viewBox="0 0 32 30"><use href="#heart"/></svg>';
 const starSVG=f=>`<svg viewBox="0 0 24 24"><path fill="${f?'url(#gCoin)':'rgba(60,40,140,.45)'}" stroke="${f?'#b86a00':'rgba(255,255,255,.6)'}" stroke-width="1.2" stroke-linejoin="round" d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>`;
 const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
@@ -1597,11 +1605,11 @@ function buildArrow(a,i){
   const fil=fillet(raw),hd=a.cells[a.cells.length-1],lane=board.ray(hd.p,a.t),base=toPath(fil),eI=fil.length+lane.length;
   const ext=fil.slice();for(let j=1;j<=lane.length;j++)ext.push({p:add(hd.p,mul(a.t,j)),n:hd.n});
   const edge=add(hd.p,mul(a.t,lane.length+.5));ext.push({p:edge,n:hd.n,free:true},{p:add(edge,mul(a.t,base.L+radius*2+4)),n:hd.n,free:true});
-  const mat=new THREE.MeshStandardMaterial({color:lin(INK),roughness:.6,metalness:0,envMapIntensity:.06,emissive:new THREE.Color(0)});mat.onBeforeCompile=envHook;mat.userData.em=new THREE.Color(0);
+  const mat=new THREE.MeshStandardMaterial({color:lin(INK),roughness:.6,metalness:0,envMapIntensity:.06,emissive:new THREE.Color(0)});mat.userData.grow={value:1e9};mat.onBeforeCompile=arrowHook;mat.userData.em=new THREE.Color(0);
   const hb=0,eP=toPath(ext);let rb=ribbon(windowPts(eP,0,base.L));const pb=headPull(rb.end);if(pb>0)rb=ribbon(windowPts(eP,0,base.L-pb));
   const mesh=new THREE.Mesh(rb.g,mat),head=new THREE.Mesh(headGeo,mat);
   const A={i,cells:a.cells,t:a.t,keys:a.cells.map(c=>K(c.p)),hd,base,ext:eP,hb,pb,edgeS:eP.s[eI],mat,mesh,head,segs:rb.segs,alive:true,busy:false,ready:false};
-  placeHead(A,rb.end,true);pivot.add(mesh,head);return A;
+  A.endE=rb.end;placeHead(A,rb.end,true);pivot.add(mesh,head);return A;
 }
 function redraw(A,a,b){
   const rb=ribbon(windowPts(A.ext,a,b));A.mesh.geometry.dispose();
@@ -1666,7 +1674,7 @@ function setB(A,on,quiet){ // put an arrow into the batch (on) or take it out to
 }
 function dropArrow(A){pivot.remove(A.mesh,A.head);A.mesh.geometry.dispose();if(A.cgeo)A.cgeo.dispose();A.mat.dispose()}
 function clearLevel(){
-  hideGuide();dropBatch();for(const A of arrows)dropArrow(A);
+  hideGuide();burst.visible=false;bnMat.uniforms.uT.value=-1;dropBatch();for(const A of arrows)dropArrow(A);
   if(body){pivot.remove(body);body.geometry.dispose()}
   for(const m of decals){pivot.remove(m);m.geometry.dispose();if(!m.material.userData.shared)m.material.dispose()}decals.length=0;BU.uDone.value.fill(0);
   arrows=[];grid.clear();tw.length=0;clearTrail();
@@ -1721,12 +1729,18 @@ function loadLevel(i,run=null){
   $('#lvN').textContent='Nível '+(num(i)+1);$('#diff').textContent=DIFF[d];DIFF_T.splice(0,4,...DTINT[d]);
   $('#hearts').innerHTML=heartSVG.repeat(4);$('#timer').classList.remove('low','ice');updHud();
   pivot.quaternion.copy(qDef);fit();
-  // intro: the cube pops in, then every arrow draws itself from tail to head
+  // intro: the cube pops in, then every arrow grows out of its tail with its head always at the tip, riding along
+  // the way the line takes (over the folds too), like a stroke being drawn; the line behind the head is cut off on the
+  // graphics chip at the head's length, so nothing is rebuilt while it grows
   body.scale.setScalar(.01);tween(.7,k=>body.scale.setScalar(.01+.99*eOutBack(k)));
-  const order=arrows.filter(A=>A.alive).sort(()=>Math.random()-.5),stp=Math.min(.018,.9/order.length);
-  order.forEach((A,j)=>{A.mesh.geometry.setDrawRange(0,0);A.head.scale.setScalar(.001);
-    tween(.32,k=>{A.mesh.geometry.setDrawRange(0,Math.ceil(k*A.segs)*(PROF-1)*6)},()=>{
-      tween(.25,k=>A.head.scale.setScalar(.001+eOutBack(k)),()=>{A.ready=true;readyN++;if(readyN===total)buildBatch()});if(j%4===0)sfx.tick()},.4+j*stp)});
+  const order=arrows.filter(A=>A.alive).sort(()=>Math.random()-.5),stp=Math.min(.027,1.35/order.length);
+  order.forEach((A,j)=>{const G=A.mat.userData.grow,L=A.base.L-A.pb,dur=.5+.32*Math.min(1,L/9);G.value=-1;A.head.scale.setScalar(.001);
+    tween(dur,k=>{const e=k*k*(3-2*k)*.45+(1-(1-k)**2)*.55,d=Math.max(.001,L*e);G.value=d;
+      A.head.scale.setScalar(.001+.999*eOutBack(Math.min(1,k/.3)));
+      const a=windowPts(A.ext,d,d)[0],b=windowPts(A.ext,d+.03,d+.03)[0];
+      gT.subVectors(b.p,a.p);if(gT.lengthSq()<1e-12)gT.copy(A.endE.T);gT.normalize();
+      gB.crossVectors(gT,a.n).normalize();gN.crossVectors(gB,gT);placeHead(A,{p:a.p,T:gT,B:gB,N:gN},false)},
+    ()=>{G.value=1e9;A.head.scale.setScalar(1);placeHead(A,A.endE,true);A.ready=true;readyN++;if(readyN===total)buildBatch();if(j%4===0)sfx.tick()},.55+j*stp)});
 }
 function updHud(){
   $('#left').textContent=alive;$('#time').textContent=fmt(timeLeft);
@@ -1734,7 +1748,7 @@ function updHud(){
   [...$('#hearts').children].forEach((h,j)=>h.classList.toggle('off',j>=hearts));
   $('#cTime').textContent=store.bt.t||'+';$('#cZap').textContent=store.bt.z||'+';
 }
-const qDef=new THREE.Quaternion().setFromEuler(new THREE.Euler(.4,-.6,0,'XYZ'));
+const qDef=new THREE.Quaternion().setFromEuler(new THREE.Euler(.4,-.6,0,'XYZ')),gT=new V3(),gB=new V3(),gN=new V3();
 /* The installed app on iPhone draws under the status bar, but Safari can still size the page as if the bar took its
    own room, which left an empty strip at the bottom: there the screen's full height is used, and everything anchored
    to the bottom moves down with it */
@@ -1834,6 +1848,55 @@ function trailAt(p,n){ // one star just above the path, nudged a little sideways
   trN[i*3]=n.x;trN[i*3+1]=n.y;trN[i*3+2]=n.z;trB[i*2]=clock;trB[i*2+1]=Math.random();
   for(const a of['position','aN','aB'])trG.attributes[a].needsUpdate=true;trEnd=clock+TLIFE}
 function clearTrail(){for(let i=0;i<TN;i++)trB[i*2]=-1e9;trG.attributes.aB.needsUpdate=true}
+/* the finale's burst: the finished object breaks into star glitter. All on the graphics chip: each star knows where it
+   started, how fast it flies, when it starts and how long it lives; its path (air drag, a little gravity), size, twinkle
+   and spin are worked out from the time alone, so the processor does nothing while thousands of them fly */
+const BN=2600,bnP=new Float32Array(BN*3),bnV=new Float32Array(BN*3),bnA=new Float32Array(BN*4),bnC=new Float32Array(BN*3),bnG=new THREE.BufferGeometry();
+bnG.setAttribute('position',new THREE.BufferAttribute(bnP,3));bnG.setAttribute('aV',new THREE.BufferAttribute(bnV,3));
+bnG.setAttribute('aA',new THREE.BufferAttribute(bnA,4));bnG.setAttribute('aC',new THREE.BufferAttribute(bnC,3));
+const bnMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,blending:THREE.AdditiveBlending,
+  uniforms:{uT:{value:-1},uPr:{value:renderer.getPixelRatio()},uG:{value:1}},
+  vertexShader:`uniform float uT,uPr,uG;attribute vec3 aV,aC;attribute vec4 aA;varying float vA,vR,vS;varying vec3 vC;
+    void main(){float t=uT-aA.z,life=aA.w;if(t<0.||t>life){gl_PointSize=0.;gl_Position=vec4(2.,2.,2.,1.);return;}
+      const float K=2.6;float e=(1.-exp(-K*t))/K;              // with drag the speed melts away: the distance flown levels off
+      vec3 p=position+aV*e;p.y-=uG*(t-e)/K;                     // and gravity pulls it into a slow fall
+      float f=t/life,tw=.6+.4*sin(t*(9.+aA.y*14.)+aA.y*40.);    // each star twinkles at its own pace
+      vA=smoothstep(0.,.05,t)*(1.-smoothstep(.45,1.,f))*tw;vC=aC;vR=aA.y*6.28+t*(aA.y-.5)*7.;vS=step(1.5,aA.y);   // vS: a flare
+      vec4 mv=modelViewMatrix*vec4(p,1.);gl_PointSize=aA.x*(1.+1.6*exp(-t*5.))*(.55+.45*tw)*uPr*(300./-mv.z);gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`varying float vA,vR,vS;varying vec3 vC;void main(){vec2 q=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);q=mat2(c,-s,s,c)*q;
+    float d=length(q),st=max(0.,1.-abs(q.x)*14.)*max(0.,1.-abs(q.y)*2.2)+max(0.,1.-abs(q.y)*14.)*max(0.,1.-abs(q.x)*2.2);
+    float a=min(1.,st*.9+smoothstep(.22,0.,d)+smoothstep(.5,0.,d)*.25);
+    if(vS>.5){q=gl_PointCoord-.5;   // a flare: a round soft glow and two thin long rays, not turning
+      float ry=max(0.,1.-abs(q.y)*70.)*pow(max(0.,1.-abs(q.x)*2.),3.)+max(0.,1.-abs(q.x)*70.)*pow(max(0.,1.-abs(q.y)*2.),3.);
+      a=min(1.,exp(-d*d*60.)*1.1+exp(-d*d*12.)*.4+ry*.7);}
+    a*=vA;gl_FragColor=vec4(vC*a*2.,a);}`});
+const burst=new THREE.Points(bnG,bnMat);burst.frustumCulled=false;burst.renderOrder=8;burst.visible=false;scene.add(burst);
+let bnT0=0;
+function starBurst(){
+  pivot.updateMatrixWorld(true);const C=new V3().setFromMatrixPosition(pivot.matrixWorld),R=radius*Math.max(...pivot.scale.toArray()),
+    cr=new V3().setFromMatrixColumn(camera.matrixWorld,0),cu=new V3().setFromMatrixColumn(camera.matrixWorld,1),o=new V3(),d=new V3(),n=new V3();
+  const pal=THEMES[themeI],gold=['#ffd84a','#ffe9a0','#ffc21e','#fff6d8'],col=(h,k=1)=>{tc.set(h).multiplyScalar(k);return tc};
+  let i=0;const put=(p,v,size,ph,delay,life,c)=>{if(i>=BN)return;bnP.set([p.x,p.y,p.z],i*3);bnV.set([v.x,v.y,v.z],i*3);bnA.set([size,ph,delay,life],i*4);bnC.set([c.r,c.g,c.b],i*3);i++};
+  const cells=[];for(const R0 of regions)for(const k of R0.ks)cells.push([board.cells.get(k).p,R0.n]);
+  // the shell: stars from all over the surface, flying out (mostly away from the centre, partly along the side's facing)
+  const NS=Math.min(1700,Math.max(700,cells.length*2));
+  for(let j=0;j<NS;j++){const [c,nn]=cells[Math.floor(Math.random()*cells.length)];
+    o.set(c[0]-half[0]+(nn[0]?0:Math.random()-.5),c[1]-half[1]+(nn[1]?0:Math.random()-.5),c[2]-half[2]+(nn[2]?0:Math.random()-.5)).applyMatrix4(pivot.matrixWorld);
+    n.set(...nn).transformDirection(pivot.matrixWorld);d.subVectors(o,C).normalize().multiplyScalar(.7).addScaledVector(n,.5).add(o.clone().set(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(.6)).normalize();
+    const sp=R*(2.6+Math.random()*Math.random()*8),big=Math.random()<.12;
+    put(o,d.multiplyScalar(sp),(big?2.3:.9+Math.random()*.8)*psz,Math.random(),Math.random()*.06,1.6+Math.random()*1.5,col(Math.random()<.72?gold[j%4]:pal[j%pal.length],big?1.3:1))}
+  // the shock ring: a flat ring of bright stars racing out around the object, facing the camera
+  for(let j=0;j<160;j++){const a=j/160*6.2832+Math.random()*.03;d.copy(cr).multiplyScalar(Math.cos(a)).addScaledVector(cu,Math.sin(a));
+    put(C,d.multiplyScalar(R*(9+Math.random()*.8)),1.05*psz,Math.random(),.02,1.1+Math.random()*.3,col(j%3?'#fff3c0':'#ffffff',1.2))}
+  // the core: a few big flares at the centre that flash and fade, and fine fast sparks
+  for(let j=0;j<4;j++)put(C,d.set(0,0,0),(9-j*1.6)*psz*R/3,2+j*.21,j*.04,.45+j*.08,col(j?'#ffe7a0':'#ffffff',1.6));
+  for(let j=0;j<420&&i<BN;j++){d.set(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize();put(C,d.multiplyScalar(R*(5+Math.random()*9)),.5*psz,Math.random(),Math.random()*.1,.7+Math.random()*.7,col(j%2?'#ffffff':'#ffe27a',1.4))}
+  // second wave: a softer, slower cloud a moment later, so the burst blooms in two beats
+  for(let j=0;j<260&&i<BN;j++){d.set(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize();put(C,d.multiplyScalar(R*(1.2+Math.random()*2.6)),(.7+Math.random()*.6)*psz,Math.random(),.16+Math.random()*.12,2.2+Math.random()*1.3,col(gold[j%4]))}
+  for(let k=i;k<BN;k++)bnA[k*4+3]=0;
+  for(const a of['position','aV','aA','aC'])bnG.attributes[a].needsUpdate=true;
+  bnMat.uniforms.uG.value=R*.55;bnT0=clock;bnMat.uniforms.uT.value=0;burst.visible=true;
+  tween(3.8,k=>{bnMat.uniforms.uT.value=clock-bnT0},()=>{burst.visible=false;bnMat.uniforms.uT.value=-1})}
 function sbanner(k,n){
   let el=$('#sban');if(!el){el=document.createElement('div');el.id='sban';el.className='sban';document.body.appendChild(el)}
   el.style.top=($('#tab').getBoundingClientRect().bottom+16)+'px';el.innerHTML=`<i>★</i><b>LADO COMPLETO!</b><i>★</i><span>${k}/${n}</span>`;
@@ -1912,19 +1975,29 @@ function win(){
   const reward=20+total*2+stars*15+Math.floor(timeLeft/10)*2;store.coins+=reward;
   if(stars===3&&num(lvl)%2===1){if(Math.random()<.5)store.bt.t++;else store.bt.z++}
   store.best[lvl]=Math.max(store.best[lvl]||0,stars);store.lvD[trk(lvl)]=Math.max(store.lvD[trk(lvl)],num(lvl)+1);save();updHud();
-  setTimeout(()=>{ // every side is yellow now: the whole object flashes once more and glitters
-    regions.forEach((R,f)=>{if(f<48)tween(.8,k=>{BU.uDone.value[f]=Math.max(1,k<.3?1+k/.3*.9:1.9-.9*eOutCubic((k-.3)/.7))})});
-    for(let j=0;j<60;j++){const R=regions[j%regions.length],c=board.cells.get(R.ks[Math.floor(Math.random()*R.ks.length)]).p;
-      tween(.01,()=>{wp.set(c[0]-half[0]+R.n[0]*.1,c[1]-half[1]+R.n[1]*.1,c[2]-half[2]+R.n[2]*.1).applyMatrix4(pivot.matrixWorld);emit(wp,j%3?'#ffe27a':'#ffffff',1,1.6,.8,-.8,.4)},null,j*.01)}
-  },650);
-  setTimeout(()=>{sfx.win();buzz([20,60,20]);tween(.5,k=>body.scale.setScalar(1-.15*Math.sin(k*Math.PI)));
-    for(const c of THEMES[themeI])emit(new V3(0,0,0),c,30,9,1.6,6,.5);emit(new V3(0,0,0),'#ffffff',40,6,1,4,.3)},1250);
-  setTimeout(()=>{
+  // the finale: the finished object turns on a turntable for a moment, gathers light (spinning faster, glowing, trembling)
+  // and bursts into star glitter, with a flash, a shock ring of stars and a shake
+  hideGuide();const q0=pivot.quaternion.clone(),z0=zoom,p0=pan.clone(),qY=new THREE.Quaternion(),T1=2.05;let ang=0,lk=0;
+  vel.x=vel.y=pend.x=pend.y=0;
+  tween(T1,k=>{const dk=k-lk;lk=k;ang+=(5.2*Math.min(1,k/.22)**2+16*Math.max(0,(k-.62)/.38)**2.2)*dk*T1;   // eases into a turn, then winds up
+    const e=eOutCubic(Math.min(1,k/.5));qY.setFromAxisAngle(AY,ang);pivot.quaternion.slerpQuaternions(q0,qDef,e);pivot.quaternion.premultiply(qY);
+    zoom=z0+(1-z0)*e;pan.lerpVectors(p0,new V3(),e);
+    const c=Math.max(0,(k-.6)/.4);   // charging: glow up, swell and tremble
+    if(c>0)regions.forEach((R,f)=>{if(f<48)BU.uDone.value[f]=1+c*c*1.25});
+    body.scale.setScalar(1+.07*c*c+(c>0?(Math.random()-.5)*.03*c:0))},null,.35);
+  after(.38,()=>{regions.forEach((R,f)=>{if(f<48)tween(.5,k=>{BU.uDone.value[f]=Math.max(BU.uDone.value[f],1+.45*Math.sin(k*Math.PI))})})});
+  after(.35+T1-.75,()=>{tone(180,.7,'sawtooth',.05,1400);tone(360,.7,'triangle',.05,2200)});   // the wind-up
+  after(.35+T1,()=>{   // the burst
+    body.visible=false;for(const m of decals)m.visible=false;starBurst();shake=.55;buzz([40,30,90]);
+    noise(1.1,1800,70,.55);tone(90,.8,'sine',.45,32);tone(55,1,'sine',.3,28);
+    [1568,2093,2637,3136,3951].forEach((f,j)=>tone(f,.5,'triangle',.06,0,.12+j*.07));
+    after(.5,()=>sfx.win())});
+  after(.35+T1+1.6,()=>{
     $('#stars').innerHTML=[0,1,2].map(j=>starSVG(j<stars)).join('');
     $('#winR').textContent=DIFF[trk(lvl)]+' · Nível '+(num(lvl)+1);$('#winT').textContent=['Ufa, passou!','Muito bem!','Perfeito!'][stars-1];
     $('#winC').textContent='+'+reward;
     $('#pWin').classList.add('on');requestAnimationFrame(()=>[...$('#stars').children].forEach(s=>s.classList.add('show')));
-  },2300);
+  });
 }
 // turn the shape so the arrow's side faces the camera (seen a little from above), zoom in and centre its head
 function focusOn(A){
@@ -2113,7 +2186,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='p
 let prev=performance.now(),lastSec=-1,lastBusy=0,wasIdle=false,rafT=0,rafI=16.7;
 // adaptive sharpness: if a phone can't keep up, render a little less sharp; go back up once it is smooth again
 let prNow=PR,fAcc=0,fN=0,fGood=0,fDrops=0;const PRMIN=Math.min(PR,1.25);
-function setPR(v){prNow=v;renderer.setPixelRatio(v);if(composer)composer.setPixelRatio(v);pmat.uniforms.pr.value=v;sparkMat.uniforms.uPr.value=v;trMat.uniforms.uPr.value=v;fit()}
+function setPR(v){prNow=v;renderer.setPixelRatio(v);if(composer)composer.setPixelRatio(v);pmat.uniforms.pr.value=v;sparkMat.uniforms.uPr.value=v;trMat.uniforms.uPr.value=v;bnMat.uniforms.uPr.value=v;fit()}
 function adapt(raw){
   if(raw>.25||document.hidden)return;fAcc+=raw;fN++;if(fAcc<2)return;const avg=fAcc/fN;fAcc=fN=0;
   if(avg>1/48&&prNow>PRMIN){setPR(Math.max(PRMIN,prNow-.25));fGood=0;fDrops++}
