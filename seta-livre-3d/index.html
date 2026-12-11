@@ -176,6 +176,7 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 .sl input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-8px;border-radius:50%;border:2px solid #fff;background:radial-gradient(circle at 40% 30%,#fff3a0,#ffc634 55%,#e08a00);box-shadow:0 2px 6px rgba(90,30,0,.45),0 0 10px rgba(255,200,90,.8)}
 .sl input::-moz-range-thumb{width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:radial-gradient(circle at 40% 30%,#fff3a0,#ffc634 55%,#e08a00)}
 .gnote{margin:0!important;font-size:13px!important;opacity:.8;text-align:left}
+.fxc{position:fixed;left:0;top:0;width:100%;height:calc(100% + var(--gap,0px));pointer-events:none;z-index:48;display:none}#fxt{z-index:49;mix-blend-mode:multiply}#fxd{z-index:49;mix-blend-mode:screen}
 .fxl{position:fixed;left:0;top:0;width:100%;height:calc(100% + var(--gap,0px));pointer-events:none;z-index:50;display:none}#fxg{z-index:51}
 #pFx .card{padding:30px 14px 16px}
 .fxscroll{max-height:calc(100vh - 250px);max-height:calc(100dvh - 250px);overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin:0 -4px;padding:0 4px;display:grid;gap:7px}
@@ -1187,7 +1188,10 @@ function ovLayer(id,main,blend){if(OVL[id])return OVL[id];try{
   g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))return null;g.useProgram(p);
   const bf=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,bf);g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);
   const al=g.getAttribLocation(p,'a');g.enableVertexAttribArray(al);g.vertexAttribPointer(al,2,g.FLOAT,false,0,0);
-  const U={};for(const k of [...OVN,'uRes'])U[k]=g.getUniformLocation(p,k);return OVL[id]={c,g,U}}catch(e){return null}}
+  const U={};for(const k of [...OVN,'uRes'])U[k]=g.getUniformLocation(p,k);
+  // the phone can take a layer's graphics away (app in the background, memory): it is then made again
+  c.addEventListener('webglcontextlost',e=>{e.preventDefault();c.remove();delete OVL[id];setTimeout(applyFx,50)});
+  return OVL[id]={c,g,U}}catch(e){return null}}
 const nrmAny=()=>on('vig')||on('proj')&&(FX.proj.flick>0||FX.proj.dust>0),ovoAny=()=>on('grain')||on('crt')&&FX.crt.lines>0;
 // the slider values become shader values; the shared overlay values go to whichever step draws them
 let flk=0;
@@ -1199,64 +1203,65 @@ function applyFx(){
   const N=hudFx&&nrmAny()?ovLayer('fxn','void main(){vec2 fc=gl_FragCoord.xy,o=nrm(fc/uRes,fc);vec3 C=vec3(0.);float A=o.x;C=o.y+C*(1.-o.y);A=o.y+A*(1.-o.y);gl_FragColor=vec4(C,A);}'):null;
   const G=hudFx&&ovoAny()?ovLayer('fxg','void main(){gl_FragColor=vec4(clamp(ovo(gl_FragCoord.xy),0.,1.),1.);}','overlay'):null;
   for(const id in OVL)OVL[id].c.style.display=(id==='fxn'?N:G)?'block':'none';
-  if(fxB){const U=fxB.uniforms,v=ovVals();for(const k in v)U[k].value=v[k];U.uOv.value=hudFx?0:1;
+  const ovOK=!hudFx||(!nrmAny()||N)&&(!ovoAny()||G);   // a layer that could not be made: the 3D step draws its effects as before
+  if(fxB){const U=fxB.uniforms,v=ovVals();for(const k in v)U[k].value=v[k];U.uOv.value=hudFx&&ovOK?0:1;
     U.uAb.value=on('ab')?FX.ab.dist:0;U.uAbI.value=FX.ab.amt;U.uAbE.value=FX.ab.edge;U.uAbA.value=FX.ab.ang*Math.PI;U.uBleed.value=on('vhs')?FX.vhs.bleed:0;
-    U.uFilm.value=on('film')?1:0;U.uFade.value=FX.film.fade;U.uSat.value=FX.film.sat;U.uTemp.value=FX.film.temp;
-    fxB.enabled=on('ab')||on('vhs')&&FX.vhs.bleed>0||on('film')||!hudFx&&(nrmAny()||ovoAny())}
+    U.uFilm.value=on('film')&&!hudFx?1:0;U.uFade.value=FX.film.fade;U.uSat.value=FX.film.sat;U.uTemp.value=FX.film.temp;
+    fxB.enabled=on('ab')||on('vhs')&&FX.vhs.bleed>0||on('film')&&!hudFx||!(hudFx&&ovOK)&&(nrmAny()||ovoAny())}
   if(fxA){const U=fxA.uniforms;U.uCurve.value=on('crt')?FX.crt.curve:0;U.uWob.value=on('vhs')?FX.vhs.wob:0;U.uTrack.value=on('vhs')?FX.vhs.track:0;
     fxA.enabled=U.uCurve.value>0||U.uWob.value>0||U.uTrack.value>0||on('proj')&&FX.proj.weave>0}
-  domFxReset=true}
+  filmLayers();domReset=true}
 
-/* the interface itself (text, numbers, icons) is not drawn in 3D, so it gets the same effects its own way:
-   - colour, fringes and colour smear: an SVG filter per element doing the same sums as the 3D step (the red and blue
-     layers moved apart by the amount the 3D step uses at that spot on the screen, the film colours as one matrix);
+/* the interface itself (text, numbers, icons) is not drawn in 3D, so it gets the effects its own way, all done by the
+   graphics chip (nothing redrawn by the processor):
+   - film colour: for everything at once, three see-through layers over the whole screen that do the 3D step's exact sums
+     (a saturation filter on what lies behind, a multiply for the temperature, a screen for the lifted blacks);
+   - lens fringes and colour smear: soft red and cyan halos (CSS drop shadows) set apart by the amount the 3D step uses
+     at that spot. The real thing would need the colours behind the text, which a web page cannot read, so this is
+     the close version: the fringes stay light, as they look on the shapes;
    - curvature, tape wobble, tracking band and projector weave: each element moved (and scaled) to where the 3D step
-     puts that spot of the picture. The glass panes read their places from these elements, so they move along */
-const FI_SEL='.top>.pill,.bar>*,.tab,.bst,.toast,#gen,.sban,.htop>*,.logo h1,.logo span,.dlab,.dopt,#bPlay,.panel.on .card>*:not(.row),.panel.on .card>.row>*';
+     puts that spot of the picture; the glass panes read their places from the elements, so they move along */
+const FI_SEL='.top>.pill,.bar>*,.tab,.bst,.toast,#gen,.sban,.htop>*,.logo h1,.logo span,.dlab,.dopt,#bPlay,.panel.on .card>*:not(.row):not(.fxscroll),.panel.on .card>.row>*';
 const TR_SEL='.top>.pill,.bar,.tab,.bst,.toast,#gen,.sban,.htop>*,.logo,.dlab,.dsel,#bPlay'; // dialogs stay still, so their sliders are easy to use
-let fxSvg=null,domFxReset=true,domT=0;const fiOn=new Set(),trOn=new Set();
-function filmMatrix(){const F=FX.film,s=F.sat*2,t=(F.temp-.5)*2,f=F.fade,L=[.2126,.7152,.0722],T=[1+t*.1,1+t*.015,1-t*.13],lift=[.085,.065,.09],k=1-.2*f,r=[];
-  for(let i=0;i<3;i++){const row=[0,1,2].map(j=>k*T[i]*(s*(i===j?1:0)+(1-s)*L[j]));r.push(...row.map(v=>v.toFixed(4)),0,(f*lift[i]).toFixed(4))}
-  return r.concat([0,0,0,1,0]).join(' ')}
+const fiOn=new Set(),trOn=new Set();let domT=0,domReset=true;
 // how far the red layer moves at a spot on the screen (blue moves the other way): the 3D step's own sums, in points
-function abOff(cx,cy,W,H){if(!on('ab'))return[0,0];const A=FX.ab,a=A.ang*Math.PI,px=cx-W/2,py=H/2-cy,l=Math.hypot(px,py)||1e-3,r=l/(.5*Math.hypot(W,H)),
+function abOff(cx,cy,W,H){const A=FX.ab,a=A.ang*Math.PI,px=cx-W/2,py=H/2-cy,l=Math.hypot(px,py)||1e-3,r=l/(.5*Math.hypot(W,H)),
   q=Math.pow(r,1.5)*1.4,ox=(Math.cos(a)*(1-A.edge)+px/l*q*A.edge)*A.dist*8,oy=(Math.sin(a)*(1-A.edge)+py/l*q*A.edge)*A.dist*8;return[-ox,oy]}
-function elFilter(id,ox,oy){const I=FX.ab.amt,b=on('vhs')?FX.vhs.bleed:0,ab=on('ab')&&FX.ab.dist>0,st=Math.hypot(ox,oy)*.22;let x='',last='SourceGraphic';
-  if(ab){x+=`<feColorMatrix in="SourceGraphic" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0"/><feOffset dx="${ox.toFixed(2)}" dy="${oy.toFixed(2)}"/><feGaussianBlur stdDeviation="${st.toFixed(2)}" result="r"/>
-    <feColorMatrix in="SourceGraphic" values="0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0" result="g"/>
-    <feColorMatrix in="SourceGraphic" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0"/><feOffset dx="${(-ox).toFixed(2)}" dy="${(-oy).toFixed(2)}"/><feGaussianBlur stdDeviation="${st.toFixed(2)}" result="b"/>
-    <feBlend mode="screen" in="r" in2="g" result="rg"/><feBlend mode="screen" in="rg" in2="b" result="sp"/>
-    <feComposite in="sp" in2="SourceGraphic" operator="arithmetic" k1="0" k2="${I.toFixed(3)}" k3="${(1-I).toFixed(3)}" k4="0" result="ca"/>`;last='ca'}
-  if(b>0){const m=Math.min(1,b*1.6)*.55;x+=`<feGaussianBlur in="${last}" stdDeviation="${(b*3).toFixed(2)} 0"/><feOffset dx="${(b*4).toFixed(2)}" result="bl"/>
-    <feComposite in="bl" in2="${last}" operator="arithmetic" k1="0" k2="${m.toFixed(3)}" k3="${(1-m).toFixed(3)}" k4="0" result="bd"/>`;last='bd'}
-  if(on('film'))x+=`<feColorMatrix in="${last}" type="matrix" values="${filmMatrix()}"/>`;
-  return x?`<filter id="${id}" x="-40%" y="-60%" width="180%" height="220%" color-interpolation-filters="sRGB">${x}</filter>`:''}
+function filmLayers(){let L=$('#fxf');
+  if(!L){for(const id of ['fxf','fxt','fxd']){const d=document.createElement('div');d.id=id;d.className='fxc';document.body.appendChild(d)}L=$('#fxf')}
+  const use=hudFx&&on('film');for(const id of ['fxf','fxt','fxd'])$('#'+id).style.display=use?'block':'none';if(!use)return;
+  const F=FX.film,t=(F.temp-.5)*2,T=[1+t*.1,1+t*.015,1-t*.13],mx=Math.max(...T),lift=[.085,.065,.09].map(v=>v*F.fade),k=1-.2*F.fade;
+  const bf=`saturate(${(F.sat*2).toFixed(3)}) brightness(${mx.toFixed(3)})`;L.style.webkitBackdropFilter=bf;L.style.backdropFilter=bf;
+  const m=T.map((v,i)=>Math.min(1,v/mx*k/(1-lift[i])));                 // multiply, then screen: c*m*(1-L)+L = c*T*k + L
+  $('#fxt').style.background=`rgb(${m.map(v=>(v*255).toFixed(1)).join(',')})`;$('#fxd').style.background=`rgb(${lift.map(v=>(v*255).toFixed(1)).join(',')})`}
 const domGeo=()=>hudFx&&(on('crt')&&FX.crt.curve>0||on('vhs')&&(FX.vhs.wob>0||FX.vhs.track>0)||on('proj')&&FX.proj.weave>0);
-const domCol=()=>hudFx&&(on('ab')&&FX.ab.dist>0||on('vhs')&&FX.vhs.bleed>0||on('film'));
+const domCol=()=>hudFx&&(on('ab')&&FX.ab.dist>0&&FX.ab.amt>0||on('vhs')&&FX.vhs.bleed>0);
 function domFx(t,newFrame){
   const W=innerWidth,H=VH,geo=domGeo(),col=domCol();
   if(!geo&&trOn.size){for(const e of trOn){e.style.translate='';e.style.scale='';delete e._fx}trOn.clear()}
-  if(!col&&fiOn.size){for(const e of fiOn)e.style.filter='';fiOn.clear();if(fxSvg)fxSvg.innerHTML=''}
+  if(!col&&fiOn.size){for(const e of fiOn){e.style.filter='';delete e._fv}fiOn.clear()}
   if(geo){const k=on('crt')?FX.crt.curve*.24:0,wb=on('vhs')?FX.vhs.wob:0,tr=on('vhs')?FX.vhs.track:0,band=1-((t*.06+.3)%1);
-    const els=new Set(document.querySelectorAll(TR_SEL));for(const e of trOn)if(!els.has(e)){e.style.translate='';e.style.scale='';delete e._fx;trOn.delete(e)}
-    for(const e of els){const r=e.getBoundingClientRect();if(!r.width)continue;const f=e._fx||{x:0,y:0,j:0},cx=r.left+r.width/2-f.x,cy=r.top+r.height/2-f.y;
+    const els=[...document.querySelectorAll(TR_SEL)],keep=new Set(els);for(const e of trOn)if(!keep.has(e)){e.style.translate='';e.style.scale='';delete e._fx;trOn.delete(e)}
+    const R=els.map(e=>e.getBoundingClientRect());                         // read every place first, then move: no layout work in between
+    els.forEach((e,i)=>{const r=R[i];if(!r.width)return;const f=e._fx||{x:0,y:0,j:0,b:0},cx=r.left+r.width/2-f.x,cy=r.top+r.height/2-f.y;
       let dx=-fxW.x,dy=fxW.y,s=1;
-      if(k>0){const sx=cx/W*2-1,sy=1-cy/H*2;let px=sx,py=sy;for(let i=0;i<4;i++){px=sx/(1+k*py*py);py=sy/(1+k*px*px)}
+      if(k>0){const sx=cx/W*2-1,sy=1-cy/H*2;let px=sx,py=sy;for(let n=0;n<4;n++){px=sx/(1+k*py*py);py=sy/(1+k*px*px)}
         dx+=(px-sx)*W/2;dy-=(py-sy)*H/2;s=1/(1+k*(px*px+py*py)*.5)}
       const uy=1-cy/H;let off=0;
       if(wb>0){if(newFrame)f.j=Math.random()-.5;off+=wb*(Math.sin(uy*9+t*1.7)*.0016+Math.sin(uy*41-t*3.3)*.0006+f.j*.0011)}
-      if(tr>0){const bd=Math.max(0,1-Math.abs(uy-band)/.07);if(bd>0){if(newFrame)f.b=Math.random()-.5;off+=bd*bd*(3-2*bd)*tr*(f.b||0)*.035}}
+      if(tr>0){const bd=Math.max(0,1-Math.abs(uy-band)/.07);if(newFrame)f.b=Math.random()-.5;if(bd>0)off+=bd*bd*(3-2*bd)*tr*f.b*.035}
       dx-=off*W;
       if(Math.abs(dx-f.x)>.05||Math.abs(dy-f.y)>.05||!e._fx){e.style.translate=`${dx.toFixed(2)}px ${dy.toFixed(2)}px`;e.style.scale=s.toFixed(4)}
-      f.x=dx;f.y=dy;e._fx=f;trOn.add(e)}}
-  if(col&&(domFxReset||t-domT>.25)){domT=t;domFxReset=false;   // the filters follow their elements a few times a second
-    if(!fxSvg){fxSvg=document.createElementNS('http://www.w3.org/2000/svg','svg');fxSvg.setAttribute('width','0');fxSvg.setAttribute('height','0');fxSvg.style.position='absolute';document.body.appendChild(fxSvg)}
-    const els=[...document.querySelectorAll(FI_SEL)],keep=new Set(els);for(const e of fiOn)if(!keep.has(e)){e.style.filter='';fiOn.delete(e)}
-    let out='';els.forEach((e,i)=>{const r=e.getBoundingClientRect();if(!r.width)return;
-      const o=abOff(r.left+r.width/2,r.top+r.height/2,W,H);
-      const f=elFilter('fxe'+i,o[0],o[1]);out+=f;const v=f?`url(#fxe${i})`:'';if(e._fv!==v){e.style.filter=v;e._fv=v}fiOn.add(e)});
-    if(fxSvg._s!==out){fxSvg.innerHTML='<defs>'+out+'</defs>';fxSvg._s=out}}
-  else if(!col)domFxReset=true}
+      f.x=dx;f.y=dy;e._fx=f;trOn.add(e)})}
+  if(col&&(domReset||t-domT>.3)){domT=t;domReset=false;     // the halos follow their elements a few times a second, and change only when they must
+    const els=[...document.querySelectorAll(FI_SEL)],keep=new Set(els);for(const e of fiOn)if(!keep.has(e)){e.style.filter='';delete e._fv;fiOn.delete(e)}
+    const R=els.map(e=>e.getBoundingClientRect()),A=FX.ab,ab=on('ab')&&A.dist>0&&A.amt>0,b=on('vhs')?FX.vhs.bleed:0;
+    els.forEach((e,i)=>{const r=R[i];if(!r.width)return;const f=e._fx||{x:0,y:0},o=ab?abOff(r.left+r.width/2-f.x,r.top+r.height/2-f.y,W,H):[0,0];
+      const q=v=>(Math.round(v*2)/2).toFixed(1);let v='';
+      if(ab){const a=(A.amt*.6).toFixed(2),bl=q(Math.hypot(...o)*.35);v+=`drop-shadow(${q(o[0])}px ${q(o[1])}px ${bl}px rgba(255,50,90,${a})) drop-shadow(${q(-o[0])}px ${q(-o[1])}px ${bl}px rgba(40,205,255,${a}))`}
+      if(b>0)v+=` drop-shadow(${q(b*4)}px 0 ${q(b*2.5)}px rgba(255,90,170,${(Math.min(1,b*1.6)*.4).toFixed(2)}))`;
+      if(e._fv!==v){e.style.filter=v;e._fv=v}fiOn.add(e)})}
+  if(!col)domReset=true}
 
 // per frame: the film frame counter (24 a second), the projector weave and lamp, the layers and the interface
 let fxW={x:0,y:0,f:-1};
@@ -1267,7 +1272,7 @@ function fxFrame(){const t=performance.now()/1000,fr=Math.floor(t*24)%100000,see
   if(fxA&&fxA.enabled){const U=fxA.uniforms;U.uT.value=t;U.uSeed.value=seed;U.uRes.value.set(cv.width,cv.height);U.uWeave.value.set(fxW.x/innerWidth,fxW.y/VH)}
   const v=Object.assign(ovVals(),{uSeed:seed,uFrame:fr,uPr:pr,uT:t});
   if(fxB&&fxB.enabled){const U=fxB.uniforms;for(const k in v)U[k].value=v[k];U.uRes.value.set(cv.width,cv.height)}
-  for(const id in OVL){const L=OVL[id];if(L.c.style.display!=='block')continue;const W=Math.round(innerWidth*pr),H=Math.round(VH*pr),g=L.g;
+  for(const id in OVL){const L=OVL[id];if(L.g.isContextLost()){L.c.remove();delete OVL[id];applyFx();break}if(L.c.style.display!=='block')continue;const W=Math.round(innerWidth*pr),H=Math.round(VH*pr),g=L.g;
     if(L.c.width!==W||L.c.height!==H){L.c.width=W;L.c.height=H}g.viewport(0,0,W,H);
     for(const k in v)g.uniform1f(L.U[k],v[k]);g.uniform2f(L.U.uRes,W,H);g.drawArrays(g.TRIANGLES,0,3)}
   domFx(t,nf)}
