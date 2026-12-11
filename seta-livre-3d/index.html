@@ -307,7 +307,8 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
   <div class="ribbon t">Pausa</div>
   <h2>Respire fundo</h2><p id="pTxt">O tempo está parado.</p>
   <button class="cta" id="bResume">Continuar</button>
-  <div class="row"><button class="cta alt" id="bSound">Som: ligado</button><button class="cta alt" id="bView">Centralizar</button></div>
+  <div class="row"><button class="cta alt" id="bSound">Som: ligado</button><button class="cta alt" id="bMusic" style="display:none">Música: ligada</button></div>
+  <button class="cta alt" id="bView">Centralizar</button>
   <button class="cta alt" id="bGyro">Reflexo móvel: ligado</button>
   <button class="cta alt" id="bFx">Efeitos retrô</button>
   <div class="row"><button class="cta alt" id="bPRestart">Reiniciar</button><button class="cta alt" id="bHome">Menu</button></div>
@@ -1574,7 +1575,8 @@ function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)
 /* iPhone: leaving the app, a call or another app's sound leaves the audio 'interrupted' (or silently dead while it says
    running), and it never came back. Coming back to the app starts a fresh one, and every touch wakes it if needed */
 document.addEventListener('visibilitychange',()=>{if(document.hidden||!AC)return;try{AC.close()}catch(e){}AC=null});
-addEventListener('pointerdown',()=>{if(AC&&AC.state!=='running')ac()},true);
+// the first touch also starts the sound when the theme is waiting to play (browsers only allow sound after a touch)
+const wake=()=>{if(AC?AC.state!=='running':musicOn&&!muted&&mRaw)ac()};addEventListener('pointerdown',wake,true);addEventListener('pointerup',wake,true);
 function tone(f,dur,type='sine',vol=.18,to=0,delay=0){const a=ac();if(!a||muted)return;const t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(a.destination);o.start(t);o.stop(t+dur+.05)}
 function noise(dur,f0,f1,vol){const a=ac();if(!a||muted)return;if(!nbuf){nbuf=a.createBuffer(1,a.sampleRate,a.sampleRate);const d=nbuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
   const t=a.currentTime,s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=nbuf;f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+dur);
@@ -1587,6 +1589,25 @@ const sfx={
   zap(){noise(.5,2500,300,.3);tone(1400,.3,'sawtooth',.08,200)},
   tick(){tone(900+Math.random()*300,.04,'sine',.03)}
 };
+/* ---------- music: the theme loops with no gap, fuller on the menu, softer while playing, and dips under the big sounds ---------- */
+// the theme file is cut to exactly 68 bars at 128 BPM, so its end runs straight back into its start
+const M_LOOP=127.515;let musicOn=store.music!==false,mRaw=null,mBuf=null,mL0=0,mDec=false,mSrc=null,mOut=null,mAC=null,mT0=0,mPos=0,mLv=-1,mDuckT=0,mOffT=0;
+fetch('tema.m4a').then(r=>r.ok?r.arrayBuffer():null).then(b=>{if(b&&b.byteLength>1e4){mRaw=b;$('#bMusic').style.display=''}}).catch(()=>{});
+const mDuck=s=>{if(AC)mDuckT=AC.currentTime+s};
+function musicTick(){
+  const a=AC;if(!a||a.state==='closed'||!mRaw)return;
+  if(!mBuf){if(!mDec){mDec=true;a.decodeAudioData(mRaw.slice(0),b=>{   // a decoder that keeps the encoder's lead-in silence: skip it
+      const c=b.getChannelData(0),n=Math.min(c.length,b.sampleRate*.1|0);let i=0;while(i<n&&Math.abs(c[i])<1e-3)i++;mL0=i<n?i/b.sampleRate:0;mBuf=b},()=>{mRaw=null})}return}
+  const D=Math.min(M_LOOP,mBuf.duration-mL0),at=()=>((mAC.currentTime-mT0)%D+D)%D;
+  if(mAC!==a){if(mAC&&mSrc)mPos=at();mAC=a;mSrc=null}   // a fresh audio context after coming back to the app: carry on from the same spot
+  const want=muted||!musicOn||document.hidden?0:state==='play'?.32:state==='pause'?.16:state==='home'?.55:.4;
+  if(!mSrc){if(!want||a.state!=='running')return;
+    mOut=a.createGain();mOut.gain.value=0;mOut.connect(a.destination);mSrc=a.createBufferSource();mSrc.buffer=mBuf;mSrc.loop=true;mSrc.loopStart=mL0;mSrc.loopEnd=mL0+D;mSrc.connect(mOut);
+    mSrc.start(0,mL0+mPos);mT0=a.currentTime-mPos;mLv=0;mOffT=0}
+  const lv=want*(a.currentTime<mDuckT?.3:1);
+  if(Math.abs(lv-mLv)>.002){mOut.gain.setTargetAtTime(lv,a.currentTime,lv>mLv?.7:.2);mLv=lv}
+  if(want)mOffT=0;else if(!mOffT)mOffT=a.currentTime;else if(a.currentTime-mOffT>2){mPos=at();try{mSrc.stop()}catch(e){}mSrc.disconnect();mSrc=null}   // silent for a while: stop it, keeping its place
+}
 const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 
 
@@ -1973,7 +1994,7 @@ function setZap(on){zapMode=on;$('#bZap').classList.toggle('on',on)}
 function fail(t,p){
   if(state!=='play')return;state='over';clearRun();
   $('#failT').textContent=t;$('#failP').textContent=p;
-  setTimeout(()=>{sfx.fail();$('#pFail').classList.add('on')},700);
+  setTimeout(()=>{mDuck(1);sfx.fail();$('#pFail').classList.add('on')},700);
 }
 function win(){
   state='over';clearRun();const stars=mistakes===0?3:mistakes===1?2:1;
@@ -1997,7 +2018,7 @@ function win(){
     tween(2.6,k=>{zoom=1.45+.15*eOutCubic(k)});
     noise(1.1,1800,70,.55);tone(90,.8,'sine',.45,32);tone(55,1,'sine',.3,28);
     [1568,2093,2637,3136,3951].forEach((f,j)=>tone(f,.5,'triangle',.06,0,.12+j*.07));
-    after(.5,()=>sfx.win())});
+    mDuck(1.8);after(.5,()=>sfx.win())});
   after(.35+T1+1.6,()=>{
     $('#stars').innerHTML=[0,1,2].map(j=>starSVG(j<stars)).join('');
     $('#winR').textContent=DIFF[trk(lvl)]+' · Nível '+(num(lvl)+1);$('#winT').textContent=['Ufa, passou!','Muito bem!','Perfeito!'][stars-1];
@@ -2044,7 +2065,7 @@ function toast(t,ms=2500){const el=$('#toast');el.textContent=t;el.classList.add
 function hideToast(){$('#toast').classList.remove('on')}
 const panels=['#pWin','#pFail','#pPause','#pHelp','#pFx'];
 function closePanels(){for(const p of panels)$(p).classList.remove('on')}
-function soundLabel(){$('#bSound').textContent='Som: '+(muted?'desligado':'ligado');gyroLabel()}
+function soundLabel(){$('#bSound').textContent='Som: '+(muted?'desligado':'ligado');$('#bMusic').textContent='Música: '+(musicOn?'ligada':'desligada');gyroLabel()}
 function gyroLabel(){$('#bGyro').textContent='Reflexo móvel: '+(!store.gyro?'desligado':tilt.blocked?'sem sensor':'ligado')}
 function homeInfo(){const t=store.dif;
   $('#bPlay').innerHTML=(RUNB?'Continuar':'Jogar')+'<small>'+DIFF[t]+' · Nível '+(num(lvl)+1)+'</small>';
@@ -2068,6 +2089,7 @@ $('#bHome').onclick=goHome;$('#bFailHome').onclick=goHome;
 $('#bView').onclick=()=>{closePanels();state='play';recenter()};
 $('#bGyro').onclick=()=>{if(store.gyro&&tilt.blocked){startTilt(true);return}store.gyro=!store.gyro;save();gyroLabel();if(store.gyro)startTilt(true);else stopTilt()};
 $('#bSound').onclick=()=>{muted=!muted;store.muted=muted;save();soundLabel();if(!muted)tone(660,.12,'triangle',.12)};
+$('#bMusic').onclick=()=>{musicOn=!musicOn;store.music=musicOn;save();soundLabel();ac()};
 // the retro effects dialog, opened from the pause menu: one fold-out section per effect, each with its own switch;
 // every change shows at once behind the dialog, and a short line at the bottom sums up the whole preset
 {const box=$('#fxList'),pc=v=>Math.round(v*100);
@@ -2207,6 +2229,7 @@ function frame(now){
   if(busy)lastBusy=now;const idle=now-lastBusy>1000;
   if(now-prev<(idle?31:rafI<10?15:0))return;
   const raw=(now-prev)/1000,dt=Math.min(.05,raw);prev=now;clock+=dt;if(!idle&&!wasIdle)adapt(raw);wasIdle=idle;
+  musicTick();
   if(state!=='pause')for(let i=tw.length-1;i>=0;i--){const T=tw[i];T.t+=dt;if(T.t<0)continue;const k=Math.min(1,T.t/T.dur);T.fn(k);if(k>=1){tw.splice(i,1);T.done&&T.done()}}
   if(state==='play'&&timerOn){
     timeLeft-=dt;const s=Math.ceil(timeLeft);
