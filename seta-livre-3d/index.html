@@ -468,6 +468,12 @@ function makeBoard(boxes){
    first placed in reverse order of removal, then every hole is filled by growing a neighbour,
    starting a new arrow, or splitting a neighbour in two, each time checking the rule. */
 const MINL=3;
+// a sound arrow: its head points the way its body arrives (straight on, or the way it comes over an edge), and its way out
+// reaches the open air without crossing a single cell of its own body
+const arriveDir=(pv,h)=>{if(same(pv.n,h.n))return h.p.map((x,i)=>Math.round(x-pv.p[i]));
+  const v=add(h.p,mul(pv.p,-1));return mul(pv.n,-Math.sign(v[0]*h.n[0]+v[1]*h.n[1]+v[2]*h.n[2]))};
+function soundArrow(B,a){const c=a.cells,m=c.length,h=c[m-1];if(m>1&&!same(arriveDir(c[m-2],h),a.t))return false;
+  const ln=B.ray(h.p,a.t);if(!ln)return false;const ks=new Set(c.map(q=>K(q.p)));return!ln.some(k=>ks.has(k))}
 const GEN0={lm:3,mx:8,mb:8,it:8},GENH={lm:8,mx:100,mb:1e9,it:60,ab:45,dag:1,df:2,ls:6000,tl:22}; // super hard: long arrows, short ones dissolved, joins checked exactly; local search (ls steps) toward about one arrow per tl cells; at most df arrows free at the start where it can be done
 function generate(B,Lmax,R,d=0){const hard=d===3;
   const G=hard?GENH:GEN0;Lmax=Math.round(Lmax*G.lm); // long, winding arrows are the heart of the puzzle
@@ -480,6 +486,7 @@ function generate(B,Lmax,R,d=0){const hard=d===3;
   const hiLane=(ks,skip)=>{let m=-Infinity;for(const k of ks){const s=lanes.get(k);if(s)for(const a of s)if(a!==skip&&a.key>m)m=a.key}return m};
   const loOcc=lane=>{let m=Infinity;for(const k of lane){const a=occ.get(k);if(a&&a.key<m)m=a.key}return m};
   const pickKey=(lo,hi)=>lo===-Infinity?(hi===Infinity?0:hi-1):hi===Infinity?lo+1:(lo+hi)/2;
+  const sound=a=>!a||soundArrow(B,a);
   // direction at h that points away from the previous cell x
   const dirFrom=(x,h)=>B.tdirs(h.n).find(t=>K(B.step(h.p,h.n,mul(t,-1)).p)===K(x.p));
   // key window for a would-be arrow (cells tail→head), or null if it can never be removed
@@ -661,21 +668,21 @@ function generate(B,Lmax,R,d=0){const hard=d===3;
           const i=Y.cells.findIndex(z=>K(z.p)===q),pre=Y.cells.slice(0,i+1),post=Y.cells.slice(i+1);
           if(post.length<MINL||n+pre.length>cap)continue;const kp=new Set(pre.map(z=>K(z.p)));if(A.lane.some(k=>kp.has(k)))continue;
           const oA=A.cells,oY=Y.cells;A.cells=pre.concat(oA);Y.cells=post;setOcc(A);
-          if(!solvable()){A.cells=oA;Y.cells=oY;setOcc(Y)}continue}
+          if(!sound(A)||!sound(Y)||!solvable()){A.cells=oA;Y.cells=oY;setOcc(Y)}continue}
         if(arrows.length>tgt&&n+m<=cap){ // join: Y in front of A (A keeps its head), Y's head first or tail first
           const ks=own(Y);
           if(!A.lane.some(k=>ks.has(k))){const oA=A.cells,iY=arrows.indexOf(Y);
             A.cells=(iq===m-1?Y.cells:Y.cells.slice().reverse()).concat(oA);arrows.splice(iY,1);setOcc(A);
-            if(solvable())continue;
+            if(sound(A)&&solvable())continue;
             A.cells=oA;arrows.splice(iY,0,Y);setOcc(Y);continue}
           // or A in front of Y when they meet tail to tail (Y keeps its head)
           if(iq===0){const ka=own(A);if(!Y.lane.some(k=>ka.has(k))){const oY=Y.cells,iA=arrows.indexOf(A);
             Y.cells=A.cells.slice().reverse().concat(oY);arrows.splice(iA,1);setOcc(Y);
-            if(solvable())continue;
+            if(sound(Y)&&solvable())continue;
             Y.cells=oY;arrows.splice(iA,0,A);setOcc(A);continue}}}
         // trade: A's tail cell moves onto Y's tail
         if(iq===0&&n>MINL&&m<cap&&!Y.lane.includes(K(tl.p))){A.cells=A.cells.slice(1);Y.cells=[tl].concat(Y.cells);occ.set(K(tl.p),Y);
-          if(!solvable()){Y.cells=Y.cells.slice(1);A.cells=[tl].concat(A.cells);occ.set(K(tl.p),A)}}
+          if(!sound(A)||!sound(Y)||!solvable()){Y.cells=Y.cells.slice(1);A.cells=[tl].concat(A.cells);occ.set(K(tl.p),A)}}
       }}
     for(let pass=0;pass<8&&freeN()>goal;pass++)
       for(const X of shuffle(arrows.filter(a=>!a.lane.length),R)){if(freeN()<=goal)break;if(!arrows.includes(X))continue;
@@ -693,20 +700,20 @@ function generate(B,Lmax,R,d=0){const hard=d===3;
                 if(post.length){Y.cells=post;if(pre.length){Y1={cells:pre,t:t1,key:Y.key};setLane(Y1);arrows.push(Y1)}}
                 else{Y.cells=pre;Y.t=t1;setLane(Y)}
                 occ.set(q,X);if(Y1)pre.forEach(z=>occ.set(K(z.p),Y1));
-                if(solvable()&&!(Y1&&!Y1.lane.length)&&!(!post.length&&!Y.lane.length))done=true;
+                if(sound(X)&&sound(Y)&&sound(Y1)&&solvable()&&!(Y1&&!Y1.lane.length)&&!(!post.length&&!Y.lane.length))done=true;
                 else{if(Y1)arrows.splice(arrows.indexOf(Y1),1);[X.cells,X.t,X.lane,Y.cells,Y.t,Y.lane]=sv;occ.set(q,Y);pre.forEach(z=>occ.set(K(z.p),Y))}}}}}
         // turned around: the old tail becomes the head
         const t2=!done&&n>1&&dirFrom(c[1],c[0]); // only if the push above did not already change X (c is X's old cells)
         if(t2){const ln=B.ray(c[0].p,t2),ks=own(X);
           if(ln&&ln.length&&!ln.some(k=>ks.has(k))){const o0=X.cells,ot=X.t,ol=X.lane;X.cells=c.slice().reverse();X.t=t2;setLane(X);
-            if(solvable())done=true;else{X.cells=o0;X.t=ot;X.lane=ol}}}
+            if(sound(X)&&solvable())done=true;else{X.cells=o0;X.t=ot;X.lane=ol}}}
         // joined in front of a neighbour's tail (by its head, or by its tail reversed)
         for(const end of[1,0]){if(done)break;const e=end?hk(X):c[0];
           for(const d of shuffle(B_dirs(e),R)){const nk=K(B_step(e,d).p),A=occ.get(nk);
             if(!A||A===X||!arrows.includes(A)||!A.lane.length||K(A.cells[0].p)!==nk||A.cells.length+n>maxL)continue;
             const ks=own(X);if(A.lane.some(k=>ks.has(k)))continue;
             const oA=A.cells;A.cells=(end?c:c.slice().reverse()).concat(oA);const iX=arrows.indexOf(X);arrows.splice(iX,1);
-            setOcc(A);if(solvable()){done=true;break}
+            setOcc(A);if(sound(A)&&solvable()){done=true;break}
             A.cells=oA;arrows.splice(iX,0,X);setOcc(X)}}
         // joined into the middle of a neighbour Y: X plus Y's front part keep Y's head; Y's back part becomes its own arrow,
         // headed into the cell it was cut from (so it waits)
@@ -717,7 +724,7 @@ function generate(B,Lmax,R,d=0){const hard=d===3;
             const tP=dirFrom(pre[pre.length-2],pre[pre.length-1]);if(!tP)continue;const P={cells:pre,t:tP,key:Y.key};setLane(P);
             const kp=new Set(pre.map(z=>K(z.p)));if(!P.lane.length||P.lane.some(k=>kp.has(k)))continue;
             const oY=Y.cells,iX=arrows.indexOf(X);Y.cells=xs.concat(post);arrows.splice(iX,1);arrows.push(P);setOcc(Y);setOcc(P);
-            if(solvable()){done=true;break}
+            if(sound(Y)&&sound(P)&&solvable()){done=true;break}
             arrows.pop();arrows.splice(iX,0,X);Y.cells=oY;setOcc(Y);setOcc(X)}}
         // its head cell is handed to a neighbour (a tail grows into it, or a head moves onto it), so it ends one cell earlier
         if(!done&&n>MINL){const h=c[n-1],hk2=K(h.p),t3=dirFrom(c[n-3]||c[n-2],c[n-2]);
@@ -730,14 +737,15 @@ function generate(B,Lmax,R,d=0){const hard=d===3;
               else if(A.lane[0]===hk2){A.cells=oA.concat([h]);setLane(A);if(!A.lane.length||A.lane.some(k=>k===q))mode=-2;else mode=1}
               if(mode<0){A.cells=oA;A.lane=oAt;continue}
               X.cells=c.slice(0,n-1);X.t=t3;setLane(X);
-              occ.set(hk2,A);if(solvable()){done=true;break}
+              occ.set(hk2,A);if(sound(X)&&sound(A)&&solvable()){done=true;break}
               X.cells=oX;X.t=oT;X.lane=oL;A.cells=oA;A.lane=oAt;occ.set(hk2,X)}}}
       }
   }
   arrows.sort((a,b)=>b.key-a.key);
-  // last line of defence: every arrow a chain of neighbouring cells, no cell in two arrows; otherwise the board is thrown away
+  // last line of defence: every arrow a chain of neighbouring cells, no cell in two arrows, every arrow sound (head the way
+  // its body arrives, a way out clear of itself); otherwise the board is thrown away
   const seen=new Set();let okB=true;
-  for(const a of arrows){for(let i=0;i<a.cells.length&&okB;i++){const k=K(a.cells[i].p);if(seen.has(k))okB=false;seen.add(k);
+  for(const a of arrows){if(!sound(a)){okB=false;break}for(let i=0;i<a.cells.length&&okB;i++){const k=K(a.cells[i].p);if(seen.has(k))okB=false;seen.add(k);
     if(i){const p=a.cells[i-1].p,q=a.cells[i].p;if(Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])>1.01)okB=false}}if(!okB)break}
   return{arrows:arrows.map(a=>({cells:a.cells,t:a.t})),fill:okB?seen.size/B.cells.size:0};
 }
@@ -1726,10 +1734,10 @@ function loadLevel(i,run=null){
   clearLevel();lvl=i;setZap(false);RUNB=null;
   const [name,shape,Lmax,d]=spec(i);
   board=makeBoard(shape);S=board.S;half=S.map(v=>v/2);radius=Math.hypot(...S)/2;
-  // a saved run brings back its own board; it is dropped if it no longer fits this level's shape
+  // a saved run brings back its own board; it is dropped if it no longer fits this level's shape or holds a faulty arrow
   let rg=null;
   if(run){try{rg={arrows:run.arr.map(a=>({cells:a.k.split(';').map(k=>{const c=board.cells.get(k);if(!c)throw 0;return{p:c.p,n:c.n}}),t:a.t.split(',').map(Number)}))};
-    if(rg.arrows.reduce((n,a)=>n+a.cells.length,0)!==board.cells.size)throw 0}catch(e){rg=null;run=null;clearRun()}}
+    if(rg.arrows.reduce((n,a)=>n+a.cells.length,0)!==board.cells.size||!rg.arrows.every(a=>soundArrow(board,a)))throw 0}catch(e){rg=null;run=null;clearRun()}}
   // built ahead in the background when possible; otherwise build it now
   const P0=pre.get(i),L=rg?{g:rg,b:P0?P0.b:bodyData(shape)}:P0||{g:genLevel(i),b:bodyData(shape)};pre.clear();pre.set(i,L);prefetch(i+1);
   const best=L.g;
