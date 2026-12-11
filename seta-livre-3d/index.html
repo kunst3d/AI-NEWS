@@ -176,7 +176,7 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 .sl input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-8px;border-radius:50%;border:2px solid #fff;background:radial-gradient(circle at 40% 30%,#fff3a0,#ffc634 55%,#e08a00);box-shadow:0 2px 6px rgba(90,30,0,.45),0 0 10px rgba(255,200,90,.8)}
 .sl input::-moz-range-thumb{width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:radial-gradient(circle at 40% 30%,#fff3a0,#ffc634 55%,#e08a00)}
 .gnote{margin:0!important;font-size:13px!important;opacity:.8;text-align:left}
-.fxc{position:fixed;left:0;top:0;width:100%;height:calc(100% + var(--gap,0px));pointer-events:none;z-index:48;display:none}#fxt{z-index:49;mix-blend-mode:multiply}#fxd{z-index:49;mix-blend-mode:screen}
+.fxc{position:fixed;left:0;top:0;width:100%;height:calc(100% + var(--gap,0px));pointer-events:none;z-index:48;display:none}#fxu{z-index:49;mix-blend-mode:color-dodge}#fxt{z-index:49;mix-blend-mode:multiply}#fxd{z-index:49;mix-blend-mode:screen}
 .fxl{position:fixed;left:0;top:0;width:100%;height:calc(100% + var(--gap,0px));pointer-events:none;z-index:50;display:none}#fxg{z-index:51}
 #pFx .card{padding:30px 14px 16px}
 .fxscroll{max-height:calc(100vh - 310px);max-height:calc(100dvh - 310px);overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin:0 -4px;padding:0 4px;display:grid;gap:7px}
@@ -937,12 +937,15 @@ function stepTilt(dt){ // returns true while the lights are still moving
    The same code draws them in the last 3D step, or, when they should cover the interface too, on two see-through
    layers above everything, the second blended by the browser with the same overlay formula: they look the same */
 const VSQ='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
-const OVN=['uSeed','uFrame','uPr','uT','uGOn','uGAmt','uGSize','uGCol','uVig','uVigS','uLin','uLinS','uFlk','uDust'];
+const OVN=['uSeed','uFrame','uPr','uT','uGOn','uGAmt','uGSize','uGCol','uVig','uVigS','uLin','uLinS','uFlk','uDust','uSnow','uHum'];
 const ovUniforms=()=>{const u={uRes:{value:new THREE.Vector2(1,1)}};OVN.forEach(k=>u[k]={value:0});u.uPr.value=1;return u};
 const OVGL=`uniform vec2 uRes;uniform float ${OVN.join(',')};
 float h(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973)+uSeed);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z)*2.-1.;}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i),h(i+vec2(1,0)),u.x),mix(h(i+vec2(0,1)),h(i+1.),u.x),u.y);}
 float hs(float n){return fract(sin(n)*43758.5453);}
+// the same noise without the film frame's seed: for things that drift smoothly in time
+float h0(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z)*2.-1.;}
+float vn0(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(h0(i),h0(i+vec2(1,0)),u.x),mix(h0(i+vec2(0,1)),h0(i+1.),u.x),u.y);}
 // film grain: grain-sized clumps in two layers turned against each other, a new pattern every film frame, mostly brightness
 vec3 grain(vec2 fc){vec2 p=fc/(uPr*uGSize);const mat2 R=mat2(.8,-.6,.6,.8);
   vec3 N=vec3(vn(p)*.75+vn(R*p*1.73+19.7)*.5);
@@ -952,6 +955,27 @@ vec3 grain(vec2 fc){vec2 p=fc/(uPr*uGSize);const mat2 R=mat2(.8,-.6,.6,.8);
 vec3 ovo(vec2 fc){vec3 o=vec3(.5);
   if(uLin>0.){float s=.5+.5*cos(6.2832*fc.y/(uPr*(1.6+uLinS*3.4)));o*=1.-uLin*.6*s*s;}
   if(uGOn>.5)o+=grain(fc);
+  float yy=fc.y/uRes.y,bar=0.;
+  if(uHum>0.){bar=.5+.5*sin(6.2832*(yy*.9+uT*.071));bar*=bar*bar*bar;bar*=bar;   // mains hum: a broad soft band rolling up the screen
+    o+=(bar-.12)*uHum*.07*(.8+.2*vn0(vec2(uT*.9,3.)));}
+  if(uSnow>0.){
+    // analogue snow is drawn by the scanning beam: each line on its own, and the signal's narrow band smears every speck
+    // sideways into a short dash. So: per line, noise smooth along x (two dash lengths), a little fine grit, and the
+    // colour noise a TV makes of it (coarser, weaker, in the set's own colour axes)
+    float ly=floor(fc.y/uPr),fr=floor(uT*24.);vec2 fs=vec2(fract(uT*7.31)*517.,fract(uT*3.7)*211.);
+    float x1=fc.x/(uPr*2.4),i1=floor(x1),f1=fract(x1);f1=f1*f1*(3.-2.*f1);
+    float x2=fc.x/(uPr*6.5),i2=floor(x2),f2=fract(x2);f2=f2*f2*(3.-2.*f2);
+    float n=mix(h(vec2(i1,ly)+fs),h(vec2(i1+1.,ly)+fs),f1)*.75+mix(h(vec2(i2,ly)+fs+31.),h(vec2(i2+1.,ly)+fs+31.),f2)*.45+h(fc+fs.yx)*.22;
+    float ci=mix(h(vec2(i2,ly)+fs+57.),h(vec2(i2+1.,ly)+fs+57.),f2),cq=mix(h(vec2(i2,ly)+fs+83.),h(vec2(i2+1.,ly)+fs+83.),f2);
+    vec3 ch=vec3(.956*ci+.621*cq,-.272*ci-.647*cq,-1.106*ci+1.703*cq)*.28;
+    // the signal comes and goes: the snow swells and fades in soft patches that drift down, thicker inside the hum band
+    float m=clamp(.55+.75*(vn0(vec2(yy*3.3-uT*.23,uT*.37))*.7+vn0(vec2(yy*11.-uT*.6,uT*.8+9.))*.3),.12,1.6)+bar*uHum*.8;
+    // dropouts: now and then a line loses the signal for a stretch, a bright dash with a fading tail
+    float l2=floor(fc.y/(uPr*1.5)),r=h(vec2(l2*.37,fr)+9.);float d=0.;
+    // most frames have none, a few have one or two
+    if(r>.9975-uSnow*.0015&&h(vec2(fr,1.7))>.35){float x0=(h(vec2(l2,fr)+4.)*.5+.5)*uRes.x,L=(18.+(h(vec2(l2,fr)+6.)*.5+.5)*120.)*uPr,u=(fc.x-x0)/L;
+      d=step(0.,u)*step(u,1.)*(1.-u)*(1.-u)*(.6+.4*h(vec2(fc.x/(uPr*3.),l2)+fs));}
+    o+=(vec3(n)+ch)*uSnow*.1*m+vec3(d)*uSnow*.55;}
   return o;}
 vec3 ovb(vec3 c,vec3 o){return mix(2.*c*o,1.-2.*(1.-c)*(1.-o),step(.5,c));}
 // cover: how much to darken (x) and to brighten toward white (y) at this pixel
@@ -1009,12 +1033,22 @@ try{if(THREE.EffectComposer&&THREE.UnrealBloomPass&&THREE.GammaCorrectionShader)
      before the glass, what moves the picture (tube curvature, tape wobble and tracking band, projector weave);
      after it, what changes colour and texture (lens fringes, tape colour smear, film colour, and, unless they are
      to cover the interface too, grain, vignette, scan lines, flicker, dust and scratches) */
-  fxA=new THREE.ShaderPass({uniforms:{tDiffuse:{value:null},uRes:{value:new THREE.Vector2(1,1)},uCurve:{value:0},uWob:{value:0},uTrack:{value:0},uT:{value:0},uSeed:{value:0},uWeave:{value:new THREE.Vector2()}},
-    vertexShader:VSQ,fragmentShader:`uniform sampler2D tDiffuse;uniform vec2 uRes,uWeave;uniform float uCurve,uWob,uTrack,uT,uSeed;varying vec2 vUv;
+  fxA=new THREE.ShaderPass({uniforms:{tDiffuse:{value:null},uRes:{value:new THREE.Vector2(1,1)},uCurve:{value:0},uWob:{value:0},uTrack:{value:0},uT:{value:0},uSeed:{value:0},uWeave:{value:new THREE.Vector2()},uWarp:{value:0},uJit:{value:0},uPr:{value:1}},
+    vertexShader:VSQ,fragmentShader:`uniform sampler2D tDiffuse;uniform vec2 uRes,uWeave;uniform float uCurve,uWob,uTrack,uT,uSeed,uWarp,uJit,uPr;varying vec2 vUv;
       float h1(float x){return fract(sin(x*12.9898+uSeed*78.233)*43758.5453);}
+      float h0(float x){return fract(sin(x*12.9898)*43758.5453);}
+      float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(h0(i),h0(i+1.),f)*2.-1.;}   // smooth 1D noise, -1..1
       void main(){vec2 uv=vUv;
         if(uCurve>0.){vec2 q=uv*2.-1.;q*=1.+(q.yx*q.yx)*uCurve*.24;uv=q*.5+.5;}  // a bulging tube: lines bow out toward the edges
         uv+=uWeave;
+        float tt=mod(uT,600.);
+        if(uWarp>0.){   // a weak signal: the picture sways in slow, uneven waves (three scales of noise), stronger and weaker by turns
+          float w=n1(uv.y*2.7+tt*.31)*.6+n1(uv.y*7.9-tt*.83+13.)*.28+n1(uv.y*23.-tt*2.3+41.)*.12;
+          uv.x+=w*(.6+.4*n1(tt*.19+7.))*uWarp*.0065;uv.y+=n1(uv.x*2.1+tt*.27+91.)*uWarp*.0022;}
+        if(uJit>0.){   // tremor: single lines slip sideways, in bursts that drift down the screen
+          float ln=floor(uv.y*uRes.y/(uPr*1.5)),fr=floor(tt*24.),act=smoothstep(.25,.85,n1(tt*1.1+uv.y*3.1+5.)*.5+.5);
+          float j=n1(ln*.19+fr*17.3)*.65+(h0(ln*.137+fr*7.31)-.5)*.7;   // a few lines lean together (the sync wavers), and single lines slip
+          uv.x+=j*act*uJit*.006;}
         float y=uv.y*uRes.y,off=0.,band=0.;
         if(uWob>0.)off+=uWob*(sin(uv.y*9.+uT*1.7)*.0016+sin(uv.y*41.-uT*3.3)*.0006+(h1(floor(y/2.))-.5)*.0011);
         if(uTrack>0.){float d=abs(uv.y-(1.-fract(uT*.06+.3)));band=smoothstep(.07,0.,d)*uTrack;off+=band*(h1(floor(y/3.)+7.)-.5)*.035;}
@@ -1113,11 +1147,14 @@ void main(){
         if(uAb>0.){vec2 css=uRes/uPr,p=(uv-.5)*css;float r=length(p)/(.5*length(css));
           // red and blue land apart: along the chosen angle everywhere, or (radial) outward from the centre, growing toward the edges
           vec2 o=mix(vec2(cos(uAbA),sin(uAbA)),p/max(length(p),1e-3)*pow(r,1.5)*1.4,uAbE)*uAb*8./css;
-          vec3 s=vec3((texture2D(tDiffuse,uv+o).r+texture2D(tDiffuse,uv+o*.6).r)*.5,c.g,(texture2D(tDiffuse,uv-o).b+texture2D(tDiffuse,uv-o*.6).b)*.5);
+          // a lens spreads each colour over a short smear, not a clean copy: three taps a side, heaviest at the far end
+          vec3 s=vec3(texture2D(tDiffuse,uv+o).r*.45+texture2D(tDiffuse,uv+o*.68).r*.33+texture2D(tDiffuse,uv+o*.36).r*.22,c.g,
+                      texture2D(tDiffuse,uv-o).b*.45+texture2D(tDiffuse,uv-o*.68).b*.33+texture2D(tDiffuse,uv-o*.36).b*.22);
           c=mix(c,s,uAbI);}
-        if(uBleed>0.){vec3 y=toYIQ(c);vec2 ch=y.yz;float ws=1.;   // tape keeps sharp brightness but smears colour to the right
-          for(int k=1;k<=4;k++){float w=1./float(k+1);ch+=toYIQ(texture2D(tDiffuse,uv-vec2(float(k)*uBleed*2.6*uPr/uRes.x,0.)).rgb).yz*w;ws+=w;}
-          c=toRGB(vec3(y.x,mix(y.yz,ch/ws*1.1,min(1.,uBleed*1.6))));}
+        if(uBleed>0.){vec3 y=toYIQ(c);vec2 ch=y.yz;float ws=1.,l1=y.x;   // tape keeps sharp brightness but smears colour to the right
+          for(int k=1;k<=4;k++){float w=1./float(k+1);vec3 q=toYIQ(texture2D(tDiffuse,uv-vec2(float(k)*uBleed*2.6*uPr/uRes.x,0.)).rgb);ch+=q.yz*w;ws+=w;if(k==1)l1=q.x;}
+          // and the playback head's sharpening rings: a thin light edge just right of each dark-to-light step
+          c=toRGB(vec3(y.x+(y.x-l1)*.45*uBleed,mix(y.yz,ch/ws*1.1,min(1.,uBleed*1.6))));}
         if(uFilm>0.){float L=dot(c,LUM),t=(uTemp-.5)*2.;c=mix(vec3(L),c,uSat*2.);c*=vec3(1.+t*.1,1.+t*.015,1.-t*.13);
           c=mix(c,vec3(.085,.065,.09)+c*.8,uFade);}                      // faded print: blacks lift, whites dim
         c=clamp(c,0.,1.);
@@ -1171,10 +1208,11 @@ const FXDEF=[
   ['film','Cor de filme',[['fade','Desbotado'],['sat','Saturação',1],['temp','Temperatura',1]],'Saturação e temperatura: 0 é o normal.'],
   ['crt','TV de tubo',[['lines','Linhas'],['size','Espessura'],['curve','Curvatura']],'Nas partes claras as linhas somem, como num tubo de verdade.'],
   ['vhs','Fita VHS',[['bleed','Borrão de cor'],['track','Faixa de ruído'],['wob','Ondulação']],''],
-  ['proj','Projetor de filme',[['weave','Tremor'],['flick','Cintilação'],['dust','Poeira e riscos']],'']];
-// the house preset: GRAI 29/30/51 · AB 53/100/0°/100 · FILM 100/+2/+40 · VHS 100/0/0 · HUD (the others off, ready with mid values)
+  ['proj','Projetor de filme',[['weave','Tremor'],['flick','Cintilação'],['dust','Poeira e riscos']],''],
+  ['hiss','Chiado',[['snow','Chuvisco'],['warp','Distorção'],['jit','Tremor'],['hum','Ondulação']],'Sinal analógico fraco: chuvisco que vem e vai, a imagem ondulando devagar, linhas que tremem em rajadas e uma faixa clara que sobe a tela.']];
+// the house preset: GRAI 29/30/51 · AB 53/100/0°/100 · FILM 100/+2/+40 · VHS 100/0/0 · HISS 30/35/30/30 · HUD (the others off, ready with mid values)
 const FXD={hud:true,grain:{on:true,amt:.29,size:.3,col:.51},ab:{on:true,dist:.53,amt:1,ang:0,edge:1},vig:{on:false,amt:.45,soft:.4},film:{on:true,fade:1,sat:.51,temp:.7},
-  crt:{on:false,lines:.35,size:.3,curve:.3},vhs:{on:true,bleed:1,track:0,wob:0},proj:{on:false,weave:.35,flick:.3,dust:.35}};
+  crt:{on:false,lines:.35,size:.3,curve:.3},vhs:{on:true,bleed:1,track:0,wob:0},proj:{on:false,weave:.35,flick:.3,dust:.35},hiss:{on:true,snow:.3,warp:.35,jit:.3,hum:.3}};
 {const o=store.fx||{};if(store.grain&&!o.grain)o.grain=store.grain;delete store.grain;
  if(o.ab&&o.ab.dist===undefined){o.ab.dist=o.ab.amt;o.ab.amt=.8}            // 'intensity' used to be the distance
  store.fx={hud:o.hud===undefined?FXD.hud:!!o.hud};for(const [k] of FXDEF)store.fx[k]=Object.assign({},FXD[k],o[k]||{})}
@@ -1194,11 +1232,11 @@ function ovLayer(id,main,blend){if(OVL[id])return OVL[id];try{
   // the phone can take a layer's graphics away (app in the background, memory): it is then made again
   c.addEventListener('webglcontextlost',e=>{e.preventDefault();c.remove();delete OVL[id];setTimeout(applyFx,50)});
   return OVL[id]={c,g,U}}catch(e){return null}}
-const nrmAny=()=>on('vig')||on('proj')&&(FX.proj.flick>0||FX.proj.dust>0),ovoAny=()=>on('grain')||on('crt')&&FX.crt.lines>0;
+const nrmAny=()=>on('vig')||on('proj')&&(FX.proj.flick>0||FX.proj.dust>0),ovoAny=()=>on('grain')||on('crt')&&FX.crt.lines>0||on('hiss')&&(FX.hiss.snow>0||FX.hiss.hum>0);
 // the slider values become shader values; the shared overlay values go to whichever step draws them
 let flk=0;
 function ovVals(){const G=FX.grain;return{uGOn:on('grain')?1:0,uGAmt:.15+G.amt*1.7,uGSize:.6+G.size*2.6,uGCol:G.col,uVig:on('vig')?FX.vig.amt:0,uVigS:FX.vig.soft,
-  uLin:on('crt')?FX.crt.lines:0,uLinS:FX.crt.size,uFlk:on('proj')?flk*FX.proj.flick:0,uDust:on('proj')?FX.proj.dust:0}}
+  uLin:on('crt')?FX.crt.lines:0,uLinS:FX.crt.size,uSnow:on('hiss')?FX.hiss.snow:0,uHum:on('hiss')?FX.hiss.hum:0,uFlk:on('proj')?flk*FX.proj.flick:0,uDust:on('proj')?FX.proj.dust:0}}
 let hudFx=false;
 function applyFx(){
   hudFx=FX.hud&&!!fxB;
@@ -1211,8 +1249,9 @@ function applyFx(){
     U.uFilm.value=on('film')&&!hudFx?1:0;U.uFade.value=FX.film.fade;U.uSat.value=FX.film.sat;U.uTemp.value=FX.film.temp;
     fxB.enabled=on('ab')||on('vhs')&&FX.vhs.bleed>0||on('film')&&!hudFx||!(hudFx&&ovOK)&&(nrmAny()||ovoAny())}
   if(fxA){const U=fxA.uniforms;U.uCurve.value=on('crt')?FX.crt.curve:0;U.uWob.value=on('vhs')?FX.vhs.wob:0;U.uTrack.value=on('vhs')?FX.vhs.track:0;
-    fxA.enabled=U.uCurve.value>0||U.uWob.value>0||U.uTrack.value>0||on('proj')&&FX.proj.weave>0}
-  filmLayers();domReset=true}
+    U.uWarp.value=on('hiss')?FX.hiss.warp:0;U.uJit.value=on('hiss')?FX.hiss.jit:0;
+    fxA.enabled=U.uCurve.value>0||U.uWob.value>0||U.uTrack.value>0||on('proj')&&FX.proj.weave>0||U.uWarp.value>0||U.uJit.value>0}
+  filmLayers();domReset=true;ovDirty=true}
 
 /* the interface itself (text, numbers, icons) is not drawn in 3D, so it gets the effects its own way, all done by the
    graphics chip (nothing redrawn by the processor):
@@ -1230,19 +1269,23 @@ const fiOn=new Set(),trOn=new Set();let domT=0,domReset=true;
 function abOff(cx,cy,W,H){const A=FX.ab,a=A.ang*Math.PI,px=cx-W/2,py=H/2-cy,l=Math.hypot(px,py)||1e-3,r=l/(.5*Math.hypot(W,H)),
   q=Math.pow(r,1.5)*1.4,ox=(Math.cos(a)*(1-A.edge)+px/l*q*A.edge)*A.dist*8,oy=(Math.sin(a)*(1-A.edge)+py/l*q*A.edge)*A.dist*8;return[-ox,oy]}
 function filmLayers(){let L=$('#fxf');
-  if(!L){for(const id of ['fxf','fxt','fxd']){const d=document.createElement('div');d.id=id;d.className='fxc';document.body.appendChild(d)}L=$('#fxf')}
-  const use=hudFx&&on('film');for(const id of ['fxf','fxt','fxd'])$('#'+id).style.display=use?'block':'none';if(!use)return;
+  if(!L){for(const id of ['fxf','fxu','fxt','fxd']){const d=document.createElement('div');d.id=id;d.className='fxc';document.body.appendChild(d)}L=$('#fxf')}
+  const use=hudFx&&on('film');for(const id of ['fxf','fxu','fxt','fxd'])$('#'+id).style.display=use?'block':'none';if(!use)return;
   const F=FX.film,t=(F.temp-.5)*2,T=[1+t*.1,1+t*.015,1-t*.13],mx=Math.max(...T),lift=[.085,.065,.09].map(v=>v*F.fade),k=1-.2*F.fade;
-  const bf=`saturate(${(F.sat*2).toFixed(3)}) brightness(${mx.toFixed(3)})`;L.style.webkitBackdropFilter=bf;L.style.backdropFilter=bf;
-  const m=T.map((v,i)=>Math.min(1,v/mx*k/(1-lift[i])));                 // multiply, then screen: c*m*(1-L)+L = c*T*k + L
-  $('#fxt').style.background=`rgb(${m.map(v=>(v*255).toFixed(1)).join(',')})`;$('#fxd').style.background=`rgb(${lift.map(v=>(v*255).toFixed(1)).join(',')})`}
-const domGeo=()=>hudFx&&(on('crt')&&FX.crt.curve>0||on('vhs')&&(FX.vhs.wob>0||FX.vhs.track>0)||on('proj')&&FX.proj.weave>0);
+  // colour dodge with 1-1/g multiplies by g (the channels the warmth raises), multiply lowers the others and dims the print,
+  // screen lifts the blacks: c*g*m*(1-L)+L = c*T*k + L. Saturation needs a filter over what lies behind: only when it changes
+  const S=F.sat*2,bf=Math.abs(S-1)>.025?`saturate(${S.toFixed(3)})`:'';L.style.webkitBackdropFilter=bf;L.style.backdropFilter=bf;L.style.display=use&&bf?'block':'none';
+  const g=T.map(v=>Math.max(1,v)),m=T.map((v,i)=>Math.min(1,v)*k/(1-lift[i])),c=a=>`rgb(${a.map(v=>(Math.min(1,Math.max(0,v))*255).toFixed(1)).join(',')})`;
+  $('#fxu').style.background=c(g.map(v=>1-1/v));$('#fxu').style.display=g.some(v=>v>1.001)?'block':'none';
+  $('#fxt').style.background=c(m);$('#fxd').style.background=c(lift)}
+const domGeo=()=>hudFx&&(on('crt')&&FX.crt.curve>0||on('vhs')&&(FX.vhs.wob>0||FX.vhs.track>0)||on('proj')&&FX.proj.weave>0||on('hiss')&&(FX.hiss.warp>0||FX.hiss.jit>0));
+const h0=x=>{const v=Math.sin(x*12.9898)*43758.5453;return v-Math.floor(v)},n1=x=>{const i=Math.floor(x);let f=x-i;f=f*f*(3-2*f);return(h0(i)+(h0(i+1)-h0(i))*f)*2-1};
 const domCol=()=>hudFx&&(on('ab')&&FX.ab.dist>0&&FX.ab.amt>0||on('vhs')&&FX.vhs.bleed>0);
 function domFx(t,newFrame){
   const W=innerWidth,H=VH,geo=domGeo(),col=domCol();
   if(!geo&&trOn.size){for(const e of trOn){e.style.translate='';e.style.scale='';delete e._fx}trOn.clear()}
   if(!col&&fiOn.size){for(const e of fiOn){e.style.filter='';delete e._fv}fiOn.clear()}
-  if(geo){const k=on('crt')?FX.crt.curve*.24:0,wb=on('vhs')?FX.vhs.wob:0,tr=on('vhs')?FX.vhs.track:0,band=1-((t*.06+.3)%1);
+  if(geo){const k=on('crt')?FX.crt.curve*.24:0,wb=on('vhs')?FX.vhs.wob:0,tr=on('vhs')?FX.vhs.track:0,band=1-((t*.06+.3)%1),wp=on('hiss')?FX.hiss.warp:0,jt=on('hiss')?FX.hiss.jit:0,tt=t%600;
     const els=[...document.querySelectorAll(TR_SEL)],keep=new Set(els);for(const e of trOn)if(!keep.has(e)){e.style.translate='';e.style.scale='';delete e._fx;trOn.delete(e)}
     const R=els.map(e=>e.getBoundingClientRect());                         // read every place first, then move: no layout work in between
     els.forEach((e,i)=>{const r=R[i];if(!r.width)return;const f=e._fx||{x:0,y:0,j:0,b:0},cx=r.left+r.width/2-f.x,cy=r.top+r.height/2-f.y;
@@ -1252,6 +1295,8 @@ function domFx(t,newFrame){
       const uy=1-cy/H;let off=0;
       if(wb>0){if(newFrame)f.j=Math.random()-.5;off+=wb*(Math.sin(uy*9+t*1.7)*.0016+Math.sin(uy*41-t*3.3)*.0006+f.j*.0011)}
       if(tr>0){const bd=Math.max(0,1-Math.abs(uy-band)/.07);if(newFrame)f.b=Math.random()-.5;if(bd>0)off+=bd*bd*(3-2*bd)*tr*f.b*.035}
+      if(wp>0)off+=(n1(uy*2.7+tt*.31)*.6+n1(uy*7.9-tt*.83+13)*.28+n1(uy*23-tt*2.3+41)*.12)*(.6+.4*n1(tt*.19+7))*wp*.0065;
+      if(jt>0){if(newFrame)f.q=(Math.random()-.5)*Math.max(0,Math.min(1,(n1(tt*1.1+uy*3.1+5)*.5+.5-.25)/.6));off+=(f.q||0)*jt*.007}
       dx-=off*W;
       if(Math.abs(dx-f.x)>.05||Math.abs(dy-f.y)>.05||!e._fx){e.style.translate=`${dx.toFixed(2)}px ${dy.toFixed(2)}px`;e.style.scale=s.toFixed(4)}
       f.x=dx;f.y=dy;e._fx=f;trOn.add(e)})}
@@ -1266,17 +1311,20 @@ function domFx(t,newFrame){
   if(!col)domReset=true}
 
 // per frame: the film frame counter (24 a second), the projector weave and lamp, the layers and the interface
-let fxW={x:0,y:0,f:-1};
+let fxW={x:0,y:0,f:-1},ovDirty=true;
 function fxFrame(){const t=performance.now()/1000,fr=Math.floor(t*24)%100000,seed=fr*.618034%1*9.7,pr=renderer.getPixelRatio(),nf=fr!==fxW.f;
   if(nf){fxW.f=fr;const w=on('proj')?FX.proj.weave:0,r=Math.random;   // the film sits a little differently in the gate each frame
     fxW.x=w*(Math.sin(t*1.3)*.5+Math.sin(t*3.7+1.)*.25+(r()-.5)*.45)*2.2;fxW.y=w*(Math.sin(t*1.9+2.)*.5+(r()-.5)*.6+(r()<.03?2.5:0))*2.4;
     flk=(r()-.5)*.14+Math.sin(t*2.3)*.035+Math.sin(t*7.1+1.)*.02-(r()<.04?.1:0)}   // the lamp: slow breathing, frame to frame jitter, a rare dip
-  if(fxA&&fxA.enabled){const U=fxA.uniforms;U.uT.value=t;U.uSeed.value=seed;U.uRes.value.set(cv.width,cv.height);U.uWeave.value.set(fxW.x/innerWidth,fxW.y/VH)}
-  const v=Object.assign(ovVals(),{uSeed:seed,uFrame:fr,uPr:pr,uT:t});
+  if(fxA&&fxA.enabled){const U=fxA.uniforms;U.uT.value=t;U.uSeed.value=seed;U.uRes.value.set(cv.width,cv.height);U.uPr.value=pr;U.uWeave.value.set(fxW.x/innerWidth,fxW.y/VH)}
+  const v=Object.assign(ovVals(),{uSeed:seed,uFrame:fr,uPr:pr,uT:t%600});
   if(fxB&&fxB.enabled){const U=fxB.uniforms;for(const k in v)U[k].value=v[k];U.uRes.value.set(cv.width,cv.height)}
-  for(const id in OVL){const L=OVL[id];if(L.g.isContextLost()){L.c.remove();delete OVL[id];applyFx();break}if(L.c.style.display!=='block')continue;const W=Math.round(innerWidth*pr),H=Math.round(VH*pr),g=L.g;
-    if(L.c.width!==W||L.c.height!==H){L.c.width=W;L.c.height=H}g.viewport(0,0,W,H);
-    for(const k in v)g.uniform1f(L.U[k],v[k]);g.uniform2f(L.U.uRes,W,H);g.drawArrays(g.TRIANGLES,0,3)}
+  const lp=Math.min(pr,1.5);   // the layers: at most 1.5 pixels per point, redrawn only when the film frame (or a setting) changes
+  for(const id in OVL){const L=OVL[id];if(L.g.isContextLost()){L.c.remove();delete OVL[id];applyFx();break}if(L.c.style.display!=='block')continue;
+    const W=Math.round(innerWidth*lp),H=Math.round(VH*lp),g=L.g,sz=L.c.width!==W||L.c.height!==H;if(!nf&&!sz&&!ovDirty)continue;
+    if(sz){L.c.width=W;L.c.height=H}g.viewport(0,0,W,H);
+    for(const k in v)g.uniform1f(L.U[k],v[k]);g.uniform1f(L.U.uPr,lp);g.uniform2f(L.U.uRes,W,H);g.drawArrays(g.TRIANGLES,0,3)}
+  ovDirty=false;
   domFx(t,nf)}
 
 let BR=.3,PB=[]; // bevel radius; the boxes centred on the pivot, shrunk by the bevel
