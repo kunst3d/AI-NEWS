@@ -179,7 +179,7 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 .fxc{position:fixed;left:0;top:0;width:100%;height:calc(100% + var(--gap,0px));pointer-events:none;z-index:48;display:none}#fxt{z-index:49;mix-blend-mode:multiply}#fxd{z-index:49;mix-blend-mode:screen}
 .fxl{position:fixed;left:0;top:0;width:100%;height:calc(100% + var(--gap,0px));pointer-events:none;z-index:50;display:none}#fxg{z-index:51}
 #pFx .card{padding:30px 14px 16px}
-.fxscroll{max-height:calc(100vh - 250px);max-height:calc(100dvh - 250px);overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin:0 -4px;padding:0 4px;display:grid;gap:7px}
+.fxscroll{max-height:calc(100vh - 310px);max-height:calc(100dvh - 310px);overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin:0 -4px;padding:0 4px;display:grid;gap:7px}
 .fxs{border-radius:16px;background:rgba(40,20,130,.26);box-shadow:inset 0 1px 0 rgba(255,255,255,.18);transition:background .2s}
 .fxs.open{background:rgba(40,20,130,.36)}
 .fxh{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 4px}
@@ -198,7 +198,7 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 .fxb .sl{grid-template-columns:104px 1fr 40px;font-size:15px;gap:8px}
 .sl output{font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
 .fxsum{margin:10px 0 0!important;font-size:11px!important;line-height:1.35;opacity:.8;word-break:break-word;font-family:ui-monospace,Menlo,monospace;font-weight:600}
-#pFx .row .cta{margin-top:10px}
+#pFx .row .cta{margin-top:10px}#bFxOk{margin-top:10px}
 
 .how{list-style:none;margin:6px 0 18px;padding:0;text-align:left;display:grid;gap:12px}
 .how li{display:flex;gap:12px;align-items:flex-start;font-size:16px;line-height:1.3;text-shadow:0 1px 0 #3b2690}
@@ -286,7 +286,8 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
     <div id="fxList"></div>
   </div>
   <p class="fxsum" id="fxSum"></p>
-  <div class="row"><button class="cta alt" id="fxOff">Desligar tudo</button><button class="cta" id="bFxOk">Pronto</button></div>
+  <div class="row"><button class="cta alt" id="fxOff">Desligar tudo</button><button class="cta alt" id="fxDef">Padrão</button></div>
+  <button class="cta" id="bFxOk">Pronto</button>
 </div></div>
 <div class="panel" id="pWin"><div class="card">
   <div class="ribbon t" id="winR">Nível 1</div>
@@ -1171,11 +1172,12 @@ const FXDEF=[
   ['crt','TV de tubo',[['lines','Linhas'],['size','Espessura'],['curve','Curvatura']],'Nas partes claras as linhas somem, como num tubo de verdade.'],
   ['vhs','Fita VHS',[['bleed','Borrão de cor'],['track','Faixa de ruído'],['wob','Ondulação']],''],
   ['proj','Projetor de filme',[['weave','Tremor'],['flick','Cintilação'],['dust','Poeira e riscos']],'']];
-const FXD={hud:false,grain:{on:true,amt:.3,size:.25,col:.25},ab:{on:false,dist:.35,amt:.8,ang:0,edge:.3},vig:{on:false,amt:.45,soft:.4},film:{on:false,fade:.3,sat:.42,temp:.6},
-  crt:{on:false,lines:.35,size:.3,curve:.3},vhs:{on:false,bleed:.4,track:.3,wob:.3},proj:{on:false,weave:.35,flick:.3,dust:.35}};
+// the house preset: GRAI 29/30/51 · AB 53/100/0°/100 · FILM 100/+2/+40 · VHS 100/0/0 · HUD (the others off, ready with mid values)
+const FXD={hud:true,grain:{on:true,amt:.29,size:.3,col:.51},ab:{on:true,dist:.53,amt:1,ang:0,edge:1},vig:{on:false,amt:.45,soft:.4},film:{on:true,fade:1,sat:.51,temp:.7},
+  crt:{on:false,lines:.35,size:.3,curve:.3},vhs:{on:true,bleed:1,track:0,wob:0},proj:{on:false,weave:.35,flick:.3,dust:.35}};
 {const o=store.fx||{};if(store.grain&&!o.grain)o.grain=store.grain;delete store.grain;
  if(o.ab&&o.ab.dist===undefined){o.ab.dist=o.ab.amt;o.ab.amt=.8}            // 'intensity' used to be the distance
- store.fx={hud:!!o.hud};for(const [k] of FXDEF)store.fx[k]=Object.assign({},FXD[k],o[k]||{})}
+ store.fx={hud:o.hud===undefined?FXD.hud:!!o.hud};for(const [k] of FXDEF)store.fx[k]=Object.assign({},FXD[k],o[k]||{})}
 const FX=store.fx,on=k=>FX[k].on;
 // the two see-through layers over the whole screen, used when the effects should cover the interface too
 const OVL={};
@@ -1896,6 +1898,7 @@ $('#bSound').onclick=()=>{muted=!muted;store.muted=muted;save();soundLabel();if(
     if(!FX[k].on)FX[k].on=true;applyFx();fxUI()});
   box.addEventListener('change',()=>save());
   $('#fxHud').onclick=()=>{FX.hud=!FX.hud;save();applyFx();fxUI()};
+  $('#fxDef').onclick=()=>{FX.hud=FXD.hud;for(const [k] of FXDEF)Object.assign(FX[k],FXD[k]);save();applyFx();fxUI()};
   $('#fxOff').onclick=()=>{for(const [k] of FXDEF)FX[k].on=false;save();applyFx();fxUI()};
   $('#bFx').onclick=()=>{fxUI();$('#pPause').classList.remove('on');$('#pFx').classList.add('on')};
   $('#bFxOk').onclick=()=>{save();$('#pFx').classList.remove('on');$('#pPause').classList.add('on')};
