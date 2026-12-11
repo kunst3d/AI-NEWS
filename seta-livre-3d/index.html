@@ -1592,7 +1592,7 @@ const sfx={
 /* ---------- music: the theme loops with no gap, fuller on the menu, softer while playing, and dips under the big sounds ---------- */
 // the theme file is cut to exactly 68 bars at 128 BPM, so its end runs straight back into its start
 const M_LOOP=127.515;let musicOn=store.music!==false,mRaw=null,mBuf=null,mL0=0,mDec=false,mSrc=null,mOut=null,mAC=null,mT0=0,mPos=0,mLv=-1,mDuckT=0,mOffT=0;
-fetch('tema.m4a').then(r=>r.ok?r.arrayBuffer():null).then(b=>{if(b&&b.byteLength>1e4){mRaw=b;$('#bMusic').style.display=''}}).catch(()=>{});
+fetch('tema.mp4').then(r=>r.ok?r.arrayBuffer():null).then(b=>{if(b&&b.byteLength>1e4){mRaw=b;$('#bMusic').style.display=''}}).catch(()=>{});
 const mDuck=s=>{if(AC)mDuckT=AC.currentTime+s};
 function musicTick(){
   const a=AC;if(!a||a.state==='closed'||!mRaw)return;
