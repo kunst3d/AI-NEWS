@@ -1958,7 +1958,7 @@ function starSmoke(cells,C,R){const o=new V3(),d=new V3(),gold=['#ffc928','#ffd8
       d.subVectors(o,C);const r=d.length()/R;d.normalize().add(o.clone().set(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(.8)).normalize();
       const sp=R*(.15+Math.random()*Math.random()*.9)*(.6+.6*r);    // the outside of the shape drifts out more than its heart
       P.set([o.x,o.y,o.z],i*3);V.set([d.x*sp,d.y*sp,d.z*sp],i*3);
-      A.set(gl?[(.24+Math.random()*Math.random()*.6)*psz,Math.random(),.02+Math.random()*.3,1.3+Math.random()*1.9]:[(2.2+Math.random()*3.2)*psz,Math.random(),Math.random()*Math.random()*.35,1.5+Math.random()*1.7],i*4);
+      A.set(gl?[(.12+Math.random()*Math.random()*.3)*psz,Math.random(),.02+Math.random()*.3,1.3+Math.random()*1.9]:[(2.2+Math.random()*3.2)*psz,Math.random(),Math.random()*Math.random()*.35,1.5+Math.random()*1.7],i*4);
       tc.set(gl?['#ffd23c','#ffde5c','#ffc832','#ffe274'][i%4]:gold[i%4]).multiplyScalar(gl?1.05:.9);Cc.set([tc.r,tc.g,tc.b],i*3)}
     for(const a of['position','aV','aA','aC'])L.g.attributes[a].needsUpdate=true;L.m.uniforms.uR.value=R;L.m.uniforms.uT.value=0;L.o.visible=true}
   const t0=clock;tween(3.8,()=>{for(const L of SM)L.m.uniforms.uT.value=clock-t0},()=>{for(const L of SM){L.o.visible=false;L.m.uniforms.uT.value=-1}})}
