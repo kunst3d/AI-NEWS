@@ -1881,17 +1881,17 @@ function clearTrail(){for(let i=0;i<TN;i++)trB[i*2]=-1e9;trG.attributes.aB.needs
 /* the finale's burst: the finished object breaks into star glitter. All on the graphics chip: each star knows where it
    started, how fast it flies, when it starts and how long it lives; its path (air drag, a little gravity), size, twinkle
    and spin are worked out from the time alone, so the processor does nothing while thousands of them fly */
-const BN=5400,bnP=new Float32Array(BN*3),bnV=new Float32Array(BN*3),bnA=new Float32Array(BN*4),bnC=new Float32Array(BN*3),bnG=new THREE.BufferGeometry();
+const BN=5400,bnP=new Float32Array(BN*3),bnV=new Float32Array(BN*3),bnA=new Float32Array(BN*4),bnC=new Float32Array(BN*3),bnK=new Float32Array(BN),bnG=new THREE.BufferGeometry();
 bnG.setAttribute('position',new THREE.BufferAttribute(bnP,3));bnG.setAttribute('aV',new THREE.BufferAttribute(bnV,3));
-bnG.setAttribute('aA',new THREE.BufferAttribute(bnA,4));bnG.setAttribute('aC',new THREE.BufferAttribute(bnC,3));
+bnG.setAttribute('aA',new THREE.BufferAttribute(bnA,4));bnG.setAttribute('aC',new THREE.BufferAttribute(bnC,3));bnG.setAttribute('aK',new THREE.BufferAttribute(bnK,1));
 // blended as a covering colour with a glow (premultiplied: the star's gold replaces most of what is behind it and adds a
 // little light), so a star over the bright lilac sky stays golden instead of adding up to white
 const PREMUL={blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor};
 const bnMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,...PREMUL,
   uniforms:{uT:{value:-1},uPr:{value:renderer.getPixelRatio()},uG:{value:1}},
-  vertexShader:`uniform float uT,uPr,uG;attribute vec3 aV,aC;attribute vec4 aA;varying float vA,vR,vS;varying vec3 vC;
+  vertexShader:`uniform float uT,uPr,uG;attribute vec3 aV,aC;attribute vec4 aA;attribute float aK;varying float vA,vR,vS;varying vec3 vC;
     void main(){float t=uT-aA.z,life=aA.w;if(t<0.||t>life){gl_PointSize=0.;gl_Position=vec4(2.,2.,2.,1.);return;}
-      const float K=2.6;float e=(1.-exp(-K*t))/K;              // with drag the speed melts away: the distance flown levels off
+      float K=aK;float e=(1.-exp(-K*t))/K;                      // each star its own air drag: the speed melts away, the distance levels off
       vec3 p=position+aV*e;p.y-=uG*(t-e)/K;                     // and gravity pulls it into a slow fall
       float f=t/life,tw=.6+.4*sin(t*(9.+aA.y*14.)+aA.y*40.);    // each star twinkles at its own pace
       vA=smoothstep(0.,.05,t)*(1.-smoothstep(.45,1.,f))*tw;vC=aC;vR=aA.y*6.28+t*(aA.y-.5)*7.;vS=step(1.5,aA.y);   // vS: a flare
@@ -1975,7 +1975,7 @@ function starBurst(){
   pivot.updateMatrixWorld(true);const C=new V3().setFromMatrixPosition(pivot.matrixWorld),R=radius*Math.max(...pivot.scale.toArray()),
     cr=new V3().setFromMatrixColumn(camera.matrixWorld,0),cu=new V3().setFromMatrixColumn(camera.matrixWorld,1),o=new V3(),d=new V3(),n=new V3();
   const pal=THEMES[themeI],gold=['#ffcf3a','#ffdc55','#ffc630','#ffd94a'],col=(h,k=1)=>{tc.set(h).multiplyScalar(k);return tc};
-  let i=0;const put=(p,v,size,ph,delay,life,c)=>{if(i>=BN)return;bnP.set([p.x,p.y,p.z],i*3);bnV.set([v.x,v.y,v.z],i*3);bnA.set([size,ph,delay,life],i*4);bnC.set([c.r,c.g,c.b],i*3);i++};
+  let i=0;const put=(p,v,size,ph,delay,life,c,k=2.6*(.8+.4*Math.random()))=>{if(i>=BN)return;bnK[i]=k;bnP.set([p.x,p.y,p.z],i*3);bnV.set([v.x,v.y,v.z],i*3);bnA.set([size,ph,delay,life],i*4);bnC.set([c.r,c.g,c.b],i*3);i++};
   const cells=[];for(const R0 of regions)for(const k of R0.ks)cells.push([board.cells.get(k).p,R0.n]);
   // the shell: stars from all over the surface, flying out (mostly away from the centre, partly along the side's facing)
   const NS=Math.min(1700,Math.max(700,cells.length*2));
@@ -1983,8 +1983,11 @@ function starBurst(){
     o.set(c[0]-half[0]+(nn[0]?0:Math.random()-.5),c[1]-half[1]+(nn[1]?0:Math.random()-.5),c[2]-half[2]+(nn[2]?0:Math.random()-.5)).applyMatrix4(pivot.matrixWorld);
     n.set(...nn).transformDirection(pivot.matrixWorld);d.subVectors(o,C).normalize().multiplyScalar(.7).addScaledVector(n,.5).add(o.clone().set(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(.6)).normalize();
     // heavier stars fly less far: speed falls with size, with plenty of chance either way
-    const big=Math.random()<.12,sz=big?2.3:.9+Math.random()*.8,heavy=(sz-.9)/1.4,sp=R*(2.6+Math.random()*Math.random()*8)*(1-.5*heavy)*(.7+.6*Math.random());
-    put(o,d.multiplyScalar(sp),sz*psz,Math.random(),Math.random()*.06,1.6+Math.random()*1.5,col(Math.random()<.86?gold[j%4]:pal[j%pal.length],big?1.15:1))}
+    // big stars barely brake: they leave with less push but keep gliding; every star gets its own push (a wide, uneven
+    // spread) and its own drag, so the cloud opens organically instead of in one even shell
+    const big=Math.random()<.12,sz=big?2.3:.9+Math.random()*.8,heavy=(sz-.9)/1.4,gn=(Math.random()+Math.random()+Math.random()-1.5)*.9,
+      K=(2.9-1.9*heavy)*(.65+.7*Math.random()),sp=R*(2.6+Math.random()*Math.random()*8)*(1-.55*heavy)*Math.exp(gn*.5)*(K/2.6)**.6;
+    put(o,d.multiplyScalar(sp),sz*psz,Math.random(),Math.random()*.06,1.6+Math.random()*1.5+.6*heavy,col(Math.random()<.86?gold[j%4]:pal[j%pal.length],big?1.15:1),K)}
   // the shock ring: a flat ring of bright stars racing out around the object, facing the camera
   for(let j=0;j<160;j++){const a=j/160*6.2832+Math.random()*.03;d.copy(cr).multiplyScalar(Math.cos(a)).addScaledVector(cu,Math.sin(a));
     put(o.copy(C).addScaledVector(d,R*.55),d.multiplyScalar(R*(9+Math.random()*.8)),1.05*psz,Math.random(),.02,1.1+Math.random()*.3,col(j%3?'#ffd84a':'#ffe676',1.12))}
@@ -2000,7 +2003,7 @@ function starBurst(){
     d.subVectors(o,C).normalize().add(n.set(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(.9)).normalize();
     put(o,d.multiplyScalar(R*(2+Math.random()*10)),(.18+Math.random()*.3)*psz,Math.random(),Math.random()*.14,1+Math.random()*1.8,col(j%5?gold[j%4]:'#ffe88a',1.12))}
   for(let k=i;k<BN;k++)bnA[k*4+3]=0;
-  for(const a of['position','aV','aA','aC'])bnG.attributes[a].needsUpdate=true;
+  for(const a of['position','aV','aA','aC','aK'])bnG.attributes[a].needsUpdate=true;
   bnMat.uniforms.uG.value=R*.55;bnT0=clock;bnMat.uniforms.uT.value=0;burst.visible=true;starSmoke(cells,C,R);
   tween(3.8,k=>{bnMat.uniforms.uT.value=clock-bnT0},()=>{burst.visible=false;bnMat.uniforms.uT.value=-1})}
 function sbanner(k,n){
