@@ -1986,7 +1986,7 @@ function starBurst(){
     // big stars barely brake: they leave with less push but keep gliding; every star gets its own push (a wide, uneven
     // spread) and its own drag, so the cloud opens organically instead of in one even shell
     const big=Math.random()<.12,sz=big?2.3:.9+Math.random()*.8,heavy=(sz-.9)/1.4,gn=(Math.random()+Math.random()+Math.random()-1.5)*.9,
-      K=(2.9-2.6*heavy**.8)*(.7+.6*Math.random()),sp=R*(2.6+Math.random()*Math.random()*8)*(1-.55*heavy)*Math.exp(gn*.5)*(K/2.6)**.5;
+      K=(2.9-2.6*heavy**.8)*(.7+.6*Math.random()),sp=R*(2.6+Math.random()*Math.random()*8)*(1-.3*heavy)*Math.exp(gn*.5)*(K/2.6)**.3;
     put(o,d.multiplyScalar(sp),sz*psz,Math.random(),Math.random()*.06,1.6+Math.random()*1.5+.6*heavy,col(Math.random()<.86?gold[j%4]:pal[j%pal.length],big?1.15:1),K)}
   // the shock ring: a flat ring of bright stars racing out around the object, facing the camera
   for(let j=0;j<160;j++){const a=j/160*6.2832+Math.random()*.03;d.copy(cr).multiplyScalar(Math.cos(a)).addScaledVector(cu,Math.sin(a));
