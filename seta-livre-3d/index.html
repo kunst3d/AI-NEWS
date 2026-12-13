@@ -1892,7 +1892,7 @@ const bnMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTes
   vertexShader:`uniform float uT,uPr,uG;attribute vec3 aV,aC;attribute vec4 aA;attribute float aK;varying float vA,vR,vS;varying vec3 vC;
     void main(){float t=uT-aA.z,life=aA.w;if(t<0.||t>life){gl_PointSize=0.;gl_Position=vec4(2.,2.,2.,1.);return;}
       float K=aK;float e=(1.-exp(-K*t))/K;                      // each star its own air drag: the speed melts away, the distance levels off
-      vec3 p=position+aV*e;p.y-=uG*(t-e)/K;                     // and gravity pulls it into a slow fall
+      vec3 p=position+aV*e;p.y-=uG*(t-e)/K*min(1.,K/1.4);        // and gravity pulls it into a slow fall (gently for the gliding ones)
       float f=t/life,tw=.6+.4*sin(t*(9.+aA.y*14.)+aA.y*40.);    // each star twinkles at its own pace
       vA=smoothstep(0.,.05,t)*(1.-smoothstep(.45,1.,f))*tw;vC=aC;vR=aA.y*6.28+t*(aA.y-.5)*7.;vS=step(1.5,aA.y);   // vS: a flare
       vec4 mv=modelViewMatrix*vec4(p,1.);gl_PointSize=aA.x*(1.+1.6*exp(-t*5.))*(.55+.45*tw)*uPr*(300./-mv.z);gl_Position=projectionMatrix*mv;}`,
@@ -1986,7 +1986,7 @@ function starBurst(){
     // big stars barely brake: they leave with less push but keep gliding; every star gets its own push (a wide, uneven
     // spread) and its own drag, so the cloud opens organically instead of in one even shell
     const big=Math.random()<.12,sz=big?2.3:.9+Math.random()*.8,heavy=(sz-.9)/1.4,gn=(Math.random()+Math.random()+Math.random()-1.5)*.9,
-      K=(2.9-1.9*heavy)*(.65+.7*Math.random()),sp=R*(2.6+Math.random()*Math.random()*8)*(1-.55*heavy)*Math.exp(gn*.5)*(K/2.6)**.6;
+      K=(2.9-2.6*heavy**.8)*(.7+.6*Math.random()),sp=R*(2.6+Math.random()*Math.random()*8)*(1-.55*heavy)*Math.exp(gn*.5)*(K/2.6)**.5;
     put(o,d.multiplyScalar(sp),sz*psz,Math.random(),Math.random()*.06,1.6+Math.random()*1.5+.6*heavy,col(Math.random()<.86?gold[j%4]:pal[j%pal.length],big?1.15:1),K)}
   // the shock ring: a flat ring of bright stars racing out around the object, facing the camera
   for(let j=0;j<160;j++){const a=j/160*6.2832+Math.random()*.03;d.copy(cr).multiplyScalar(Math.cos(a)).addScaledVector(cu,Math.sin(a));
