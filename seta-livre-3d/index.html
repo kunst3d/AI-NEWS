@@ -25,6 +25,7 @@
 :root{--ink:#2a1257;--txt:0 2px 0 #3b2690,0 0 10px rgba(80,40,180,.45)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 button{font-family:inherit;font-weight:800;color:#fff}
+*{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;color:#fff;font:700 16px/1.3 'Baloo 2',system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none;background:#f0708a}
 /* iPhone home-screen app: the page can be laid out one status bar shorter than the screen, leaving a bare strip at the
    bottom; a root at least that much taller makes Safari use the whole screen */
@@ -1703,7 +1704,7 @@ function setB(A,on,quiet){ // put an arrow into the batch (on) or take it out to
 }
 function dropArrow(A){pivot.remove(A.mesh,A.head);A.mesh.geometry.dispose();if(A.cgeo)A.cgeo.dispose();A.mat.dispose()}
 function clearLevel(){
-  hideGuide();burst.visible=false;bnMat.uniforms.uT.value=-1;dropBatch();for(const A of arrows)dropArrow(A);
+  hideGuide();burst.visible=false;bnMat.uniforms.uT.value=-1;for(const L of SM){L.o.visible=false;L.m.uniforms.uT.value=-1}dropBatch();for(const A of arrows)dropArrow(A);
   if(body){pivot.remove(body);body.geometry.dispose()}
   for(const m of decals){pivot.remove(m);m.geometry.dispose();if(!m.material.userData.shared)m.material.dispose()}decals.length=0;BU.uDone.value.fill(0);
   arrows=[];grid.clear();tw.length=0;clearTrail();
@@ -1901,6 +1902,62 @@ const bnMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTes
     a*=vA;gl_FragColor=vec4(vC*a*(1.35+.9*vS)+vec3(.12,.1,0.)*a*a,a);}`});   // bright enough to glow, not so bright the yellow burns to white
 const burst=new THREE.Points(bnG,bnMat);burst.frustumCulled=false;burst.renderOrder=8;burst.visible=false;scene.add(burst);
 let bnT0=0;
+/* the star smoke: the object dissolves into a cloud of golden dust in its own shape, which billows, swirls and rises as it
+   thins out. Two layers on the same flow: soft puffs (normal blending, so a thick spot stays golden instead of burning
+   white) and fine twinkling glints inside them (added light). The flow is the same smooth field for neighbouring grains,
+   so the cloud curls like smoke instead of scattering like sparks; all worked out on the graphics chip from the time */
+const SMV=`uniform float uT,uPr,uR;attribute vec3 aV,aC;attribute vec4 aA;varying float vA,vSd;varying vec3 vC;varying vec2 vRot;
+  void main(){float t=uT-aA.z,life=aA.w;if(t<0.||t>life){gl_PointSize=0.;gl_Position=vec4(2.,2.,2.,1.);return;}
+    const float K=1.2;float e=(1.-exp(-K*t))/K;vec3 p=position+aV*e;
+    // two scales of swirl that keep growing with time: the cloud loses its shape bit by bit, torn into wisps
+    vec3 q=position/uR*2.;float a=uR*(.1+.28*t),b=uR*(.03+.12*t);
+    vec3 w=vec3(sin(q.y*1.7+t*.6+cos(q.z*1.3+t*.35)),sin(q.z*1.5+t*.5+cos(q.x*1.2-t*.3)),sin(q.x*1.6+t*.7+cos(q.y*1.4+t*.25)));
+    vec3 q2=q*3.1+aA.y*.7;vec3 w2=vec3(sin(q2.z+t*1.3),sin(q2.x-t*1.1),sin(q2.y+t*1.2));
+    vec3 rd=normalize(vec3(sin(aA.y*91.3),sin(aA.y*57.7+1.),sin(aA.y*33.1+2.))+1e-3);
+    p+=a*w+b*w2+rd*uR*.38*t;p.y+=uR*.05*t*t;                  // each grain also wanders off on its own, so the cloud spreads as it thins, and rises a little
+    float f=t/life;vA=smoothstep(0.,.15,t)*pow(1.-f,2.);vSd=aA.y;vC=aC;   // thins out steadily, never cut off
+    float r=aA.y*6.28+t*(aA.y-.5)*1.4;vRot=vec2(cos(r),sin(r));
+    #ifdef GLINT
+      float tw=.5+.5*sin(t*(6.+aA.y*13.)+aA.y*50.);vA*=.25+.75*tw*tw;float g=1.;
+    #else
+      float g=.6+1.9*sqrt(t);                                // a puff swells as it spreads
+    #endif
+    vec4 mv=modelViewMatrix*vec4(p,1.);gl_PointSize=aA.x*g*uPr*(300./-mv.z);gl_Position=projectionMatrix*mv;}`;
+const SMF=`varying float vA,vSd;varying vec3 vC;varying vec2 vRot;void main(){vec2 q=gl_PointCoord-.5;q=mat2(vRot.x,-vRot.y,vRot.y,vRot.x)*q;float d=length(q);
+    #ifdef GLINT
+      float st=max(0.,1.-abs(q.x)*16.)*max(0.,1.-abs(q.y)*2.6)+max(0.,1.-abs(q.y)*16.)*max(0.,1.-abs(q.x)*2.6);
+      float a=min(1.,st*.8+smoothstep(.2,0.,d))*vA*.8;gl_FragColor=vec4(vC*a*1.15,a);
+    #else
+      float an=atan(q.y,q.x),lump=.78+.14*sin(an*3.+vSd*19.)+.08*sin(an*5.-vSd*31.);   // a soft, lumpy puff, never a perfect disc
+      float a=exp(-d*d/(lump*lump)*11.)*smoothstep(.5,.36,d)*vA*.13;gl_FragColor=vec4(vC,a);
+    #endif
+  }`;
+const smMat=(glint)=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,defines:glint?{GLINT:''}:{},
+  blending:glint?THREE.AdditiveBlending:THREE.NormalBlending,uniforms:{uT:{value:-1},uPr:{value:renderer.getPixelRatio()},uR:{value:1}},vertexShader:SMV,fragmentShader:SMF});
+const SM=[[700,false],[2600,true]].map(([n,gl])=>{const g=new THREE.BufferGeometry(),m=smMat(gl);
+  for(const [a,k] of[['position',3],['aV',3],['aA',4],['aC',3]])g.setAttribute(a,new THREE.BufferAttribute(new Float32Array(n*k),k));
+  const o=new THREE.Points(g,m);o.frustumCulled=false;o.renderOrder=gl?8:7;o.visible=false;scene.add(o);return{n,g,m,o}});
+// a random point of the shape in world space: on its surface (so the outline reads) or inside it
+function shapePt(out,cells,inside){
+  if(inside){let v=0;for(const b of board.boxes)v+=(b[3]-b[0])*(b[4]-b[1])*(b[5]-b[2]);let r=Math.random()*v;
+    for(const b of board.boxes){r-=(b[3]-b[0])*(b[4]-b[1])*(b[5]-b[2]);if(r<=0){out.set(b[0]+Math.random()*(b[3]-b[0])-half[0],b[1]+Math.random()*(b[4]-b[1])-half[1],b[2]+Math.random()*(b[5]-b[2])-half[2]);break}}}
+  else{const [c,nn]=cells[Math.floor(Math.random()*cells.length)];
+    out.set(c[0]-half[0]+(nn[0]?0:Math.random()-.5),c[1]-half[1]+(nn[1]?0:Math.random()-.5),c[2]-half[2]+(nn[2]?0:Math.random()-.5))}
+  return out.applyMatrix4(pivot.matrixWorld)}
+function starSmoke(cells,C,R){const o=new V3(),d=new V3(),gold=['#ffc928','#ffd84a','#ffbf1f','#ffe27a'];
+  for(const L of SM){const P=L.g.attributes.position.array,V=L.g.attributes.aV.array,A=L.g.attributes.aA.array,Cc=L.g.attributes.aC.array,gl=L.n>1000;
+    // clumps: points are kept by a lumpy density, so the cloud comes in thick tufts and thin gaps, not an even copy of the shape
+    const ph=[Math.random()*9,Math.random()*9,Math.random()*9],fq=2.4/R,dens=v=>.5+.5*Math.sin(v.x*fq+ph[0]+Math.sin(v.y*fq*1.3+ph[1]))*Math.sin(v.y*fq*.9+ph[1]+Math.sin(v.z*fq*1.2+ph[2]))*Math.sin(v.z*fq*1.1+ph[2]+Math.sin(v.x*fq*.8));
+    const gs=()=>(Math.random()+Math.random()+Math.random()-1.5)/1.5;
+    for(let i=0;i<L.n;i++){for(let tr=0;tr<12;tr++){shapePt(o,cells,Math.random()<(gl?.3:.45));if(Math.random()<.15+.85*dens(o)**1.5)break}
+      o.x+=gs()*R*.12;o.y+=gs()*R*.12;o.z+=gs()*R*.12;      // loose around the outline, never exactly on it
+      d.subVectors(o,C);const r=d.length()/R;d.normalize().add(o.clone().set(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(.8)).normalize();
+      const sp=R*(.15+Math.random()*Math.random()*.9)*(.6+.6*r);    // the outside of the shape drifts out more than its heart
+      P.set([o.x,o.y,o.z],i*3);V.set([d.x*sp,d.y*sp,d.z*sp],i*3);
+      A.set(gl?[(.16+Math.random()*.34)*psz,Math.random(),.02+Math.random()*.3,1.1+Math.random()*1.7]:[(2.2+Math.random()*3.2)*psz,Math.random(),Math.random()*Math.random()*.35,1.5+Math.random()*1.7],i*4);
+      tc.set(gold[i%4]).multiplyScalar(gl?1.2:.9);Cc.set([tc.r,tc.g,tc.b],i*3)}
+    for(const a of['position','aV','aA','aC'])L.g.attributes[a].needsUpdate=true;L.m.uniforms.uR.value=R;L.m.uniforms.uT.value=0;L.o.visible=true}
+  const t0=clock;tween(3.8,()=>{for(const L of SM)L.m.uniforms.uT.value=clock-t0},()=>{for(const L of SM){L.o.visible=false;L.m.uniforms.uT.value=-1}})}
 function starBurst(){
   pivot.updateMatrixWorld(true);const C=new V3().setFromMatrixPosition(pivot.matrixWorld),R=radius*Math.max(...pivot.scale.toArray()),
     cr=new V3().setFromMatrixColumn(camera.matrixWorld,0),cu=new V3().setFromMatrixColumn(camera.matrixWorld,1),o=new V3(),d=new V3(),n=new V3();
@@ -1912,16 +1969,18 @@ function starBurst(){
   for(let j=0;j<NS;j++){const [c,nn]=cells[Math.floor(Math.random()*cells.length)];
     o.set(c[0]-half[0]+(nn[0]?0:Math.random()-.5),c[1]-half[1]+(nn[1]?0:Math.random()-.5),c[2]-half[2]+(nn[2]?0:Math.random()-.5)).applyMatrix4(pivot.matrixWorld);
     n.set(...nn).transformDirection(pivot.matrixWorld);d.subVectors(o,C).normalize().multiplyScalar(.7).addScaledVector(n,.5).add(o.clone().set(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(.6)).normalize();
-    const sp=R*(2.6+Math.random()*Math.random()*8),big=Math.random()<.12;
-    put(o,d.multiplyScalar(sp),(big?2.3:.9+Math.random()*.8)*psz,Math.random(),Math.random()*.06,1.6+Math.random()*1.5,col(Math.random()<.86?gold[j%4]:pal[j%pal.length],big?1.3:1))}
+    // heavier stars fly less far: speed falls with size, with plenty of chance either way
+    const big=Math.random()<.12,sz=big?2.3:.9+Math.random()*.8,heavy=(sz-.9)/1.4,sp=R*(2.6+Math.random()*Math.random()*8)*(1-.5*heavy)*(.7+.6*Math.random());
+    put(o,d.multiplyScalar(sp),sz*psz,Math.random(),Math.random()*.06,1.6+Math.random()*1.5,col(Math.random()<.86?gold[j%4]:pal[j%pal.length],big?1.3:1))}
   // the shock ring: a flat ring of bright stars racing out around the object, facing the camera
   for(let j=0;j<160;j++){const a=j/160*6.2832+Math.random()*.03;d.copy(cr).multiplyScalar(Math.cos(a)).addScaledVector(cu,Math.sin(a));
-    put(C,d.multiplyScalar(R*(9+Math.random()*.8)),1.05*psz,Math.random(),.02,1.1+Math.random()*.3,col(j%3?'#ffe680':'#fff2b0',1.2))}
-  // the core: a few big flares at the centre that flash and fade, and fine fast sparks
-  for(let j=0;j<4;j++)put(C,d.set(0,0,0),(9-j*1.6)*psz*R/3,2+j*.21,j*.04,.45+j*.08,col(j?'#ffe070':'#fff3c0',1.6));
-  for(let j=0;j<420&&i<BN;j++){d.set(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize();put(C,d.multiplyScalar(R*(5+Math.random()*9)),.5*psz,Math.random(),Math.random()*.1,.7+Math.random()*.7,col(j%2?'#fff0a0':'#ffd84a',1.4))}
-  // second wave: a softer, slower cloud a moment later, so the burst blooms in two beats
-  for(let j=0;j<260&&i<BN;j++){d.set(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize();put(C,d.multiplyScalar(R*(1.2+Math.random()*2.6)),(.7+Math.random()*.6)*psz,Math.random(),.16+Math.random()*.12,2.2+Math.random()*1.3,col(gold[j%4]))}
+    put(o.copy(C).addScaledVector(d,R*.55),d.multiplyScalar(R*(9+Math.random()*.8)),1.05*psz,Math.random(),.02,1.1+Math.random()*.3,col(j%3?'#ffe680':'#fff2b0',1.2))}
+  // fine fast sparks, thrown from all through the shape (no flare at the centre: the object itself breaks up)
+  for(let j=0;j<420&&i<BN;j++){shapePt(o,cells,true);d.subVectors(o,C).normalize().add(n.set(Math.random()-.5,Math.random()-.5,Math.random()-.5)).normalize();
+    put(o,d.multiplyScalar(R*(5+Math.random()*9)),.5*psz,Math.random(),Math.random()*.1,.7+Math.random()*.7,col(j%2?'#fff0a0':'#ffd84a',1.4))}
+  // second wave: a softer, slower cloud a moment later, from the shape too, so the burst blooms in two beats
+  for(let j=0;j<260&&i<BN;j++){shapePt(o,cells,false);d.subVectors(o,C).normalize().add(n.set(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(.7)).normalize();
+    const sz=.7+Math.random()*.6;put(o,d.multiplyScalar(R*(1.2+Math.random()*2.6)*(1.25-.5*(sz-.7)/.6)),sz*psz,Math.random(),.16+Math.random()*.12,2.2+Math.random()*1.3,col(gold[j%4]))}
   // as many again, tiny ones: glitter dust between the stars, so their sizes vary from specks to big sparkles
   for(let j=0,N0=i;j<N0&&i<BN;j++){const [c,nn]=cells[Math.floor(Math.random()*cells.length)];
     o.set(c[0]-half[0]+(nn[0]?0:Math.random()-.5),c[1]-half[1]+(nn[1]?0:Math.random()-.5),c[2]-half[2]+(nn[2]?0:Math.random()-.5)).applyMatrix4(pivot.matrixWorld);
@@ -1929,7 +1988,7 @@ function starBurst(){
     put(o,d.multiplyScalar(R*(2+Math.random()*10)),(.18+Math.random()*.3)*psz,Math.random(),Math.random()*.14,1+Math.random()*1.8,col(j%5?gold[j%4]:'#fff4c4',1.15))}
   for(let k=i;k<BN;k++)bnA[k*4+3]=0;
   for(const a of['position','aV','aA','aC'])bnG.attributes[a].needsUpdate=true;
-  bnMat.uniforms.uG.value=R*.55;bnT0=clock;bnMat.uniforms.uT.value=0;burst.visible=true;
+  bnMat.uniforms.uG.value=R*.55;bnT0=clock;bnMat.uniforms.uT.value=0;burst.visible=true;starSmoke(cells,C,R);
   tween(3.8,k=>{bnMat.uniforms.uT.value=clock-bnT0},()=>{burst.visible=false;bnMat.uniforms.uT.value=-1})}
 function sbanner(k,n){
   let el=$('#sban');if(!el){el=document.createElement('div');el.id='sban';el.className='sban';document.body.appendChild(el)}
@@ -2213,6 +2272,14 @@ function up(e){
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(clamp(zoom*(1+Math.sign(e.deltaY)*.08),.3,1.6),e.clientX,e.clientY,e.clientX,e.clientY)},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
+// a double tap must never zoom the page or bring up the iPhone's text magnifier: the playfield takes its touches for itself
+// (its taps and drags come through pointer events anyway), and elsewhere the second tap of a quick pair is kept from the
+// system and handed to the button it landed on
+cv.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
+{let lastTE=0;document.addEventListener('touchend',e=>{const now=e.timeStamp,tg=e.target;
+  if(now-lastTE<380&&!(tg.closest&&tg.closest('input,select,textarea'))){e.preventDefault();const b=tg.closest&&tg.closest('button,a,[role=button]');if(b&&!b.disabled)b.click()}
+  lastTE=now},{passive:false})}
 addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));addEventListener('pageshow',()=>{fit();setTimeout(fit,500)});
 if(window.visualViewport)visualViewport.addEventListener('resize',fit);setTimeout(fit,800);setTimeout(fit,2000); // iPhone settles the app's real size a moment after launch
 addEventListener('keydown',e=>{if(e.key==='h')hint();if(e.key==='r')startLevel(lvl)});
@@ -2222,7 +2289,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='p
 let prev=performance.now(),lastSec=-1,lastBusy=0,wasIdle=false,rafT=0,rafI=16.7;
 // adaptive sharpness: if a phone can't keep up, render a little less sharp; go back up once it is smooth again
 let prNow=PR,fAcc=0,fN=0,fGood=0,fDrops=0;const PRMIN=Math.min(PR,1.25);
-function setPR(v){prNow=v;renderer.setPixelRatio(v);if(composer)composer.setPixelRatio(v);pmat.uniforms.pr.value=v;sparkMat.uniforms.uPr.value=v;trMat.uniforms.uPr.value=v;bnMat.uniforms.uPr.value=v;fit()}
+function setPR(v){prNow=v;renderer.setPixelRatio(v);if(composer)composer.setPixelRatio(v);pmat.uniforms.pr.value=v;sparkMat.uniforms.uPr.value=v;trMat.uniforms.uPr.value=v;bnMat.uniforms.uPr.value=v;for(const L of SM)L.m.uniforms.uPr.value=v;fit()}
 function adapt(raw){
   if(raw>.25||document.hidden)return;fAcc+=raw;fN++;if(fAcc<2)return;const avg=fAcc/fN;fAcc=fN=0;
   if(avg>1/48&&prNow>PRMIN){setPR(Math.max(PRMIN,prNow-.25));fGood=0;fDrops++}
