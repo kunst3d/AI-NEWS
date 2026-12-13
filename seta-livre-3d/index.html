@@ -1938,7 +1938,7 @@ const SMF=`varying float vA,vSd;varying vec3 vC;varying vec2 vRot;void main(){ve
   }`;
 const smMat=(glint)=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,defines:glint?{GLINT:''}:{},
   ...(glint?PREMUL:{blending:THREE.NormalBlending}),uniforms:{uT:{value:-1},uPr:{value:renderer.getPixelRatio()},uR:{value:1}},vertexShader:SMV,fragmentShader:SMF});
-const SM=[[700,false],[6300,true]].map(([n,gl])=>{const g=new THREE.BufferGeometry(),m=smMat(gl);
+const SM=[[700,false],[4400,true]].map(([n,gl])=>{const g=new THREE.BufferGeometry(),m=smMat(gl);
   for(const [a,k] of[['position',3],['aV',3],['aA',4],['aC',3]])g.setAttribute(a,new THREE.BufferAttribute(new Float32Array(n*k),k));
   const o=new THREE.Points(g,m);o.frustumCulled=false;o.renderOrder=gl?8:7;o.visible=false;scene.add(o);return{n,g,m,o}});
 // a random point of the shape in world space: on its surface (so the outline reads) or inside it
@@ -1967,7 +1967,7 @@ function starSmoke(cells,C,R){const o=new V3(),d=new V3(),gold=['#ffc928','#ffd8
     for(let i=0;i<GL.n;i++){const j=i%PF.n,k=Math.random();
       P.set([pP[j*3]+g(),pP[j*3+1]+g(),pP[j*3+2]+g()],i*3);
       V.set([pV[j*3]*(.9+.2*k)+g()*.8,pV[j*3+1]*(.9+.2*k)+g()*.8,pV[j*3+2]*(.9+.2*k)+g()*.8],i*3);
-      A.set([(.12+Math.random()*Math.random()*.3)*psz,pA[j*4+1]+(Math.random()-.5)*.004,pA[j*4+2]+Math.random()*.15,pA[j*4+3]*(.85+.2*Math.random())],i*4);
+      A.set([(.12+Math.random()*Math.random()*.3)*(1+2*Math.random()**1.3)*psz,pA[j*4+1]+(Math.random()-.5)*.004,pA[j*4+2]+Math.random()*.15,pA[j*4+3]*(.85+.2*Math.random())],i*4);
       tc.set(cols[i%4]).multiplyScalar(1.05);Cc.set([tc.r,tc.g,tc.b],i*3)}}
   for(const L of SM){for(const a of['position','aV','aA','aC'])L.g.attributes[a].needsUpdate=true;L.m.uniforms.uR.value=R;L.m.uniforms.uT.value=0;L.o.visible=true}
   const t0=clock;tween(3.8,()=>{for(const L of SM)L.m.uniforms.uT.value=clock-t0},()=>{for(const L of SM){L.o.visible=false;L.m.uniforms.uT.value=-1}})}
