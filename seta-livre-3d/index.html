@@ -102,7 +102,7 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 .glassUI #bPlay:active{transform:scale(.96)}
 .glassUI .logo span{padding:3px 18px 5px;margin-top:18px;font-size:18px}
 .glassUI .dsel,.glassUI #dhl{background:none;border-color:transparent;box-shadow:none}
-.glassUI #bHelp{background:none;border-color:transparent;box-shadow:none}
+.glassUI #bHelp,.glassUI #bMenu{background:none;border-color:transparent;box-shadow:none}
 
 .hidden-ui .hud *,.hidden-ui .boost *{pointer-events:none!important}
 .top,.hud,.boost{transition:opacity .4s}
@@ -156,7 +156,9 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 .logo span{display:inline-block;margin-top:14px;font-size:19px;text-shadow:var(--txt)}
 .start{width:min(320px,100%);pointer-events:auto;text-align:center}
 .htop{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 12px 0;display:flex;justify-content:space-between;align-items:center;pointer-events:auto}
-#bHelp{font-size:24px;line-height:1}
+#bHelp{font-size:24px;line-height:1}#bMenu{margin:0 auto 0 10px}
+.vols{margin-top:14px;display:grid;gap:4px}.vols .sl{grid-template-columns:78px 1fr 44px;gap:8px}
+#pPause.home #bView,#pPause.home #pRow,#pPause.home #pTxt{display:none}
 .dlab{margin:0 0 8px;font-size:15px;letter-spacing:.5px;opacity:.9}
 .dsel{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:5px;margin:0 0 18px;border-radius:22px;
   background:linear-gradient(180deg,rgba(30,70,175,.55),rgba(60,50,165,.5));border:2px solid rgba(160,220,255,.7);box-shadow:0 0 12px rgba(120,225,255,.6)}
@@ -267,7 +269,7 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 <div class="toast t" id="gen">Gerando nível<i>.</i><i>.</i><i>.</i></div>
 
 <div id="home">
-  <div class="htop"><button class="sq t" id="bHelp" aria-label="Como jogar">?</button><div class="pill hcoins t"><svg class="coin"><use href="#coin"/></svg><span id="hCoins">0</span></div></div>
+  <div class="htop"><button class="sq t" id="bHelp" aria-label="Como jogar">?</button><button class="sq" id="bMenu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M4 6.5h16M4 12h16M4 17.5h16"/><circle cx="15" cy="6.5" r="2.3" fill="#fff"/><circle cx="8.5" cy="12" r="2.3" fill="#fff"/><circle cx="13" cy="17.5" r="2.3" fill="#fff"/></svg></button><div class="pill hcoins t"><svg class="coin"><use href="#coin"/></svg><span id="hCoins">0</span></div></div>
   <div class="logo"><h1>Seta<br>Livre 3D</h1><span>Desenrole o cubo, seta por seta</span></div>
   <div class="start">
     <p class="dlab t">Dificuldade</p>
@@ -315,14 +317,14 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
   <button class="cta alt" id="bFailHome">Menu</button>
 </div></div>
 <div class="panel" id="pPause"><div class="card">
-  <div class="ribbon t">Pausa</div>
-  <h2>Respire fundo</h2><p id="pTxt">O tempo está parado.</p>
+  <div class="ribbon t" id="pRib">Pausa</div>
+  <h2 id="pH">Respire fundo</h2><p id="pTxt">O tempo está parado.</p>
   <button class="cta" id="bResume">Continuar</button>
-  <div class="row"><button class="cta alt" id="bSound">Som: ligado</button><button class="cta alt" id="bMusic" style="display:none">Música: ligada</button></div>
+  <div class="vols"><label class="sl t"><span>Volume</span><input type="range" min="0" max="1" step=".01" id="vMaster" aria-label="Volume geral"><output></output></label><label class="sl t" id="vMusicL" style="display:none"><span>Música</span><input type="range" min="0" max="1" step=".01" id="vMusic" aria-label="Volume da música"><output></output></label></div>
   <button class="cta alt" id="bView">Centralizar</button>
   <button class="cta alt" id="bGyro">Reflexo móvel: ligado</button>
   <button class="cta alt" id="bFx">Efeitos retrô</button>
-  <div class="row"><button class="cta alt" id="bPRestart">Reiniciar</button><button class="cta alt" id="bHome">Menu</button></div>
+  <div class="row" id="pRow"><button class="cta alt" id="bPRestart">Reiniciar</button><button class="cta alt" id="bHome">Menu</button></div>
   <p id="vInfo" style="font-size:11px;opacity:.5;margin:10px 0 0"></p>
 </div></div>
 
@@ -1245,7 +1247,7 @@ function glassSetup(){const top=$('.top'),hud=$('.hud'),bo=$('.boost'),hm=$('#ho
     [$('#bRestart'),1,13,[.4,.17,.9,.9],hud,1,12,.9,1.8],[$('#bPause'),1,13,[.4,.17,.9,.9],hud,1,12,.9,1.8],   // purple jelly buttons
     [$('#timer'),2,14,[.28,.36,.85,.34],hud,1,7,0,.6],
     // home: the tagline on a purple pill, the coins on a blue one, the play button in orange glass, the help on a frosted pane
-    [$('.logo span'),0,0,[.6,.3,1,.6],hm,0,9,1,1],[$('.hcoins'),1,0,[.45,.62,1,.26],hm,0,13,1,1],[$('#bHelp'),2,13,[.4,.17,.9,.9],hm,1,12,.9,1.8],
+    [$('.logo span'),0,0,[.6,.3,1,.6],hm,0,9,1,1],[$('.hcoins'),1,0,[.45,.62,1,.26],hm,0,13,1,1],[$('#bHelp'),2,13,[.4,.17,.9,.9],hm,1,12,.9,1.8],[$('#bMenu'),1,13,[.4,.17,.9,.9],hm,1,12,.9,1.8],
     // the difficulty picker: a blue glass track, and on it a pane tinted for the chosen difficulty that slides along
     [$('#dsel'),2,22,[.45,.58,1,.2],hm,0,13,1,1.2,.42],[$('#dhl'),0,17,DSEL_T,hm,1,10,.9,1.6],
     [$('#bPlay'),1,22,[1,.62,.22,.72],hm,1,18,1,1.8,0,1],
@@ -1589,17 +1591,22 @@ function stepParticles(dt){
 }
 
 /* ---------- sound ---------- */
-let AC=null,muted=!!store.muted,nbuf=null;
+// the two volume sliders of the menu: everything (sounds and music) and the music alone; 0 on the first is silence
+if(store.vol==null)store.vol=store.muted?0:1;if(store.mvol==null)store.mvol=store.music===false?0:1;
+let AC=null,muted=!store.vol,nbuf=null;
+const vGain=()=>store.vol*store.vol;   // squared, so the slider feels even to the ear
+// every sound goes through one master gain per audio context, so the general volume turns all of it up or down at once
+const dest=a=>{if(!a._m){a._m=a.createGain();a._m.gain.value=vGain();a._m.connect(a.destination)}return a._m};
 function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state!=='running'&&AC.state!=='closed')AC.resume().catch(()=>{});return AC}
 /* iPhone: leaving the app, a call or another app's sound leaves the audio 'interrupted' (or silently dead while it says
    running), and it never came back. Coming back to the app starts a fresh one, and every touch wakes it if needed */
 document.addEventListener('visibilitychange',()=>{if(document.hidden||!AC)return;try{AC.close()}catch(e){}AC=null});
 // the first touch also starts the sound when the theme is waiting to play (browsers only allow sound after a touch)
 const wake=()=>{if(AC?AC.state!=='running':musicOn&&!muted&&mRaw)ac()};addEventListener('pointerdown',wake,true);addEventListener('pointerup',wake,true);
-function tone(f,dur,type='sine',vol=.18,to=0,delay=0){const a=ac();if(!a||muted)return;const t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(a.destination);o.start(t);o.stop(t+dur+.05)}
+function tone(f,dur,type='sine',vol=.18,to=0,delay=0){const a=ac();if(!a||muted)return;const t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(dest(a));o.start(t);o.stop(t+dur+.05)}
 function noise(dur,f0,f1,vol){const a=ac();if(!a||muted)return;if(!nbuf){nbuf=a.createBuffer(1,a.sampleRate,a.sampleRate);const d=nbuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
   const t=a.currentTime,s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=nbuf;f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+dur);
-  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(f).connect(g).connect(a.destination);s.start(t);s.stop(t+dur)}
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(f).connect(g).connect(dest(a));s.start(t);s.stop(t+dur)}
 const sfx={
   fly(c){noise(.45,400,3200,.2);tone(440*2**(Math.min(c,12)/12),.16,'triangle',.13);tone(880*2**(Math.min(c,12)/12),.1,'sine',.06,0,.05)},
   bump(){tone(150,.22,'sine',.35,60);noise(.1,400,150,.25)},
@@ -1610,8 +1617,8 @@ const sfx={
 };
 /* ---------- music: the theme loops with no gap, fuller on the menu, softer while playing, and dips under the big sounds ---------- */
 // the theme file is cut to exactly 68 bars at 128 BPM, so its end runs straight back into its start
-const M_LOOP=127.515;let musicOn=store.music!==false,mRaw=null,mBuf=null,mL0=0,mDec=false,mSrc=null,mOut=null,mAC=null,mT0=0,mPos=0,mLv=-1,mDuckT=0,mOffT=0;
-fetch('tema.mp4').then(r=>r.ok?r.arrayBuffer():null).then(b=>{if(b&&b.byteLength>1e4){mRaw=b;$('#bMusic').style.display=''}}).catch(()=>{});
+const M_LOOP=127.515;let musicOn=store.mvol>0,mRaw=null,mBuf=null,mL0=0,mDec=false,mSrc=null,mOut=null,mAC=null,mT0=0,mPos=0,mLv=-1,mDuckT=0,mOffT=0;
+fetch('tema.mp4').then(r=>r.ok?r.arrayBuffer():null).then(b=>{if(b&&b.byteLength>1e4){mRaw=b;$('#vMusicL').style.display=''}}).catch(()=>{});
 const mDuck=s=>{if(AC)mDuckT=AC.currentTime+s};
 function musicTick(){
   const a=AC;if(!a||a.state==='closed'||!mRaw)return;
@@ -1619,9 +1626,9 @@ function musicTick(){
       const c=b.getChannelData(0),n=Math.min(c.length,b.sampleRate*.1|0);let i=0;while(i<n&&Math.abs(c[i])<1e-3)i++;mL0=i<n?i/b.sampleRate:0;mBuf=b},()=>{mRaw=null})}return}
   const D=Math.min(M_LOOP,mBuf.duration-mL0),at=()=>((mAC.currentTime-mT0)%D+D)%D;
   if(mAC!==a){if(mAC&&mSrc)mPos=at();mAC=a;mSrc=null}   // a fresh audio context after coming back to the app: carry on from the same spot
-  const want=muted||!musicOn||document.hidden?0:state==='play'?.32:state==='pause'?.16:state==='home'?.55:.4;
+  const want=muted||!musicOn||document.hidden?0:(state==='play'?.32:state==='pause'?.16:state==='home'?.55:.4)*store.mvol*store.mvol;
   if(!mSrc){if(!want||a.state!=='running')return;
-    mOut=a.createGain();mOut.gain.value=0;mOut.connect(a.destination);mSrc=a.createBufferSource();mSrc.buffer=mBuf;mSrc.loop=true;mSrc.loopStart=mL0;mSrc.loopEnd=mL0+D;mSrc.connect(mOut);
+    mOut=a.createGain();mOut.gain.value=0;mOut.connect(dest(a));mSrc=a.createBufferSource();mSrc.buffer=mBuf;mSrc.loop=true;mSrc.loopStart=mL0;mSrc.loopEnd=mL0+D;mSrc.connect(mOut);
     mSrc.start(0,mL0+mPos);mT0=a.currentTime-mPos;mLv=0;mOffT=0}
   const lv=want*(a.currentTime<mDuckT?.3:1);
   if(Math.abs(lv-mLv)>.002){mOut.gain.setTargetAtTime(lv,a.currentTime,lv>mLv?.7:.2);mLv=lv}
@@ -2167,7 +2174,8 @@ function toast(t,ms=2500){const el=$('#toast');el.textContent=t;el.classList.add
 function hideToast(){$('#toast').classList.remove('on')}
 const panels=['#pWin','#pFail','#pPause','#pHelp','#pFx'];
 function closePanels(){for(const p of panels)$(p).classList.remove('on')}
-function soundLabel(){$('#bSound').textContent='Som: '+(muted?'desligado':'ligado');$('#bMusic').textContent='Música: '+(musicOn?'ligada':'desligada');gyroLabel()}
+const pct=v=>Math.round(v*100)+'%';
+function soundLabel(){const m=$('#vMaster'),u=$('#vMusic');m.value=store.vol;m.nextElementSibling.textContent=pct(store.vol);u.value=store.mvol;u.nextElementSibling.textContent=pct(store.mvol);gyroLabel()}
 function gyroLabel(){$('#bGyro').textContent='Reflexo móvel: '+(!store.gyro?'desligado':tilt.blocked?'sem sensor':'ligado')}
 function homeInfo(){const t=store.dif;
   $('#bPlay').innerHTML=(RUNB?'Continuar':'Jogar')+'<small>'+DIFF[t]+' · Nível '+(num(lvl)+1)+'</small>';
@@ -2184,14 +2192,18 @@ function startLevel(i){closePanels();state='play';clearRun();loadLevel(i)}
 $('#bPlay').onclick=()=>{ac();startTilt();$('#home').classList.add('off');document.body.classList.remove('hidden-ui');state='play';fit();
   if(RUNB)toast('Continuando de onde você parou.',2200);else if(lvl===0&&!store.lvD[0])toast('Toque numa seta. Ela sai pela borda se nada estiver no caminho.',4500)};
 $('#bRestart').onclick=()=>{if(state==='play')startLevel(lvl)};
-$('#bPause').onclick=()=>{if(state!=='play')return;state='pause';soundLabel();fxUI();$('#pTxt').textContent=DIFF[trk(lvl)]+' · Nível '+(num(lvl)+1)+' · o tempo está parado';$('#pPause').classList.add('on')};
-$('#bResume').onclick=()=>{closePanels();state='play'};
+function menuMode(home){const P=$('#pPause');P.classList.toggle('home',home);$('#pRib').textContent=home?'Menu':'Pausa';$('#pH').textContent=home?'Ajustes':'Respire fundo';$('#bResume').textContent=home?'Fechar':'Continuar'}
+$('#bMenu').onclick=()=>{if(state!=='home')return;ac();menuMode(true);soundLabel();fxUI();$('#pPause').classList.add('on')};
+$('#bPause').onclick=()=>{if(state!=='play')return;state='pause';menuMode(false);soundLabel();fxUI();$('#pTxt').textContent=DIFF[trk(lvl)]+' · Nível '+(num(lvl)+1)+' · o tempo está parado';$('#pPause').classList.add('on')};
+$('#bResume').onclick=()=>{closePanels();if(state!=='home')state='play'};
 $('#bPRestart').onclick=()=>startLevel(lvl);
 $('#bHome').onclick=goHome;$('#bFailHome').onclick=goHome;
 $('#bView').onclick=()=>{closePanels();state='play';recenter()};
 $('#bGyro').onclick=()=>{if(store.gyro&&tilt.blocked){startTilt(true);return}store.gyro=!store.gyro;save();gyroLabel();if(store.gyro)startTilt(true);else stopTilt()};
-$('#bSound').onclick=()=>{muted=!muted;store.muted=muted;save();soundLabel();if(!muted)tone(660,.12,'triangle',.12)};
-$('#bMusic').onclick=()=>{musicOn=!musicOn;store.music=musicOn;save();soundLabel();ac()};
+$('#vMaster').oninput=e=>{store.vol=+e.target.value;muted=!store.vol;store.muted=muted;soundLabel();const a=ac();if(a)dest(a).gain.setTargetAtTime(vGain(),a.currentTime,.03)};
+$('#vMaster').onchange=()=>{save();if(!muted)tone(660,.12,'triangle',.12)};   // let go: a short beep at the new level
+$('#vMusic').oninput=e=>{store.mvol=+e.target.value;musicOn=store.mvol>0;store.music=musicOn;soundLabel();ac()};
+$('#vMusic').onchange=()=>save();
 // the retro effects dialog, opened from the pause menu: one fold-out section per effect, each with its own switch;
 // every change shows at once behind the dialog, and a short line at the bottom sums up the whole preset
 {const box=$('#fxList'),pc=v=>Math.round(v*100);
