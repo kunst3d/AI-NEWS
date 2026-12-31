@@ -190,7 +190,7 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 .fxh{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 4px}
 .fxx{flex:1;display:flex;align-items:center;gap:6px;min-height:40px;padding:0 6px;border:0;background:none;cursor:pointer;font-size:17px;text-align:left}
 .fxx i{display:inline-block;width:16px;font-style:normal;font-size:22px;line-height:1;text-align:center}
-.fxhudrow .fxx{padding-left:12px}
+.fxhudrow .fxx{padding-left:12px}.fxk{padding:0 12px 10px}.fxk .sl{grid-template-columns:104px 1fr 40px;font-size:15px;gap:8px}
 .sw{position:relative;flex:none;width:50px;height:30px;border-radius:99px;border:2px solid rgba(255,255,255,.7);background:rgba(30,15,90,.45);cursor:pointer;padding:0;transition:background .2s}
 .sw::after{content:"";position:absolute;left:2px;top:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(40,10,110,.5);transition:transform .22s cubic-bezier(.3,1.4,.5,1)}
 .sw.on{background:linear-gradient(180deg,#ffd36b,#ff8a3d);border-color:#fff3c0;box-shadow:0 0 10px rgba(255,190,90,.7)}
@@ -227,6 +227,12 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 .fld{display:block;box-sizing:border-box;width:100%;height:50px;margin:0;padding:0 12px;border-radius:17px;border:2px solid rgba(205,190,255,.55);background:rgba(34,14,112,.5);color:#fff;font:800 21px 'Baloo 2',system-ui,sans-serif;text-align:center;text-shadow:var(--txt);outline:none;-webkit-appearance:none;appearance:none;user-select:text;-webkit-user-select:text;touch-action:manipulation}
 .fld::placeholder{color:#fff;opacity:.55}.fld:focus{border-color:#ffe98a}
 .rl{display:block;margin:0 0 12px;font-size:16px;text-align:left}.rl .fld{margin-top:3px}
+/* writing on a phone: only the field being filled in stays, near the top of the screen and clear of the keyboard, so the
+   phone has no reason to push the page up */
+#rOk{display:none}
+#pRace[data-t]{place-items:start center;padding-top:calc(env(safe-area-inset-top) + 46px)}
+#pRace[data-t] .card{transition:none}#pRace[data-t] #rvIn>*{display:none}
+#pRace[data-t=name] #rvIn>.rl,#pRace[data-t=name] #rvIn>#rOk{display:block}#pRace[data-t=code] #rvIn>.rjoin{display:grid}
 #pRace .ror{margin:14px 0 6px!important;font-size:15px!important;opacity:.9}
 .rjoin{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center}.rjoin .cta{margin:0}
 .rcode{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left}.rcode small{display:block;font-size:14px;line-height:1.1}.rcode b{display:block;font-size:42px;line-height:1.05;color:#fff3a0}.rcode .cta{width:136px;margin:0}
@@ -327,7 +333,7 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 <div class="panel" id="pFx"><div class="card">
   <div class="ribbon t">Efeitos retrô</div>
   <div class="fxscroll">
-    <div class="fxs fxhudrow"><div class="fxh"><span class="fxx t">Afetar a interface</span><button class="sw" id="fxHud" aria-label="Afetar a interface"></button></div></div>
+    <div class="fxs fxhudrow"><div class="fxh"><span class="fxx t">Afetar a interface</span><button class="sw" id="fxHud" aria-label="Afetar a interface"></button></div><div class="fxk" id="fxK"><label class="sl t"><span>Força nela</span><input type="range" min="0" max="1" step=".01" id="fxHk" aria-label="Força dos efeitos na interface"><output></output></label></div></div>
     <div id="fxList"></div>
   </div>
   <p class="fxsum" id="fxSum"></p>
@@ -339,6 +345,7 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
   <div class="rv" id="rvIn">
     <p>A mesma pista para todos, cada um no seu celular. Quem limpar tudo primeiro vence!</p>
     <label class="rl t">Seu nome<input class="fld" id="rName" maxlength="12" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Toque para escrever"></label>
+    <button class="cta" id="rOk">Pronto</button>
     <button class="cta" id="rNew">Criar sala</button>
     <p class="ror">ou entre na sala de um amigo</p>
     <div class="rjoin"><input class="fld" id="rCode" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Código da sala" placeholder="CÓDIGO"><button class="cta alt" id="rGo">Entrar</button></div>
@@ -1113,6 +1120,18 @@ class HudPass extends (THREE.Pass||Object){
         void main(){vP=iR.xy+position.xy*iR.zw;vT=iT.xy+position.xy*iT.zw;vC=iC;vO=iO;gl_Position=vec4(vP.x/uS.x*2.-1.,1.-vP.y/uS.y*2.,0.,1.);}`,
       fragmentShader:`uniform sampler2D tA;varying vec2 vT,vP;varying vec4 vC;varying float vO;
         void main(){vec2 a=step(vC.xy,vP)*step(vP,vC.zw);gl_FragColor=texture2D(tA,vT)*(vO*a.x*a.y);}`});
+    /* fine white text on dark glass shows colour fringes and tears far more than the big soft shapes do, so the filter takes
+       it a little easier there. Where the interface is gets noted in the picture's alpha channel, with soft borders: 1 = the
+       game, towards 0 = interface; the filter reads it */
+    const k=this.mg=new THREE.InstancedBufferGeometry();k.setAttribute('position',g.attributes.position);k.setIndex([0,2,1,1,2,3]);
+    this.M=new THREE.InstancedBufferAttribute(new Float32Array((M+GN)*4),4);this.M.setUsage(THREE.DynamicDrawUsage);this.MO=new THREE.InstancedBufferAttribute(new Float32Array(M+GN),1);this.MO.setUsage(THREE.DynamicDrawUsage);
+    k.setAttribute('iR',this.M);k.setAttribute('iO',this.MO);k.instanceCount=0;
+    this.mm=new THREE.ShaderMaterial({uniforms:{uS:this.mat.uniforms.uS},transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,
+      blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,blendSrc:THREE.ZeroFactor,blendDst:THREE.OneFactor,blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneMinusSrcAlphaFactor,
+      vertexShader:`attribute vec4 iR;attribute float iO;uniform vec2 uS;varying vec2 vP,vH;varying float vO;
+        void main(){vec2 p=iR.xy-14.+position.xy*(iR.zw+28.);vH=iR.zw*.5;vP=p-iR.xy-vH;vO=iO;gl_Position=vec4(p.x/uS.x*2.-1.,1.-p.y/uS.y*2.,0.,1.);}`,
+      fragmentShader:`varying vec2 vP,vH;varying float vO;void main(){vec2 d=abs(vP)-vH;gl_FragColor=vec4(0.,0.,0.,vO*smoothstep(14.,0.,length(max(d,0.))));}`});
+    this.ms=new THREE.Scene();{const q=new THREE.Mesh(k,this.mm);q.frustumCulled=false;this.ms.add(q)}
     const m=new THREE.Mesh(g,this.mat);m.frustumCulled=false;this.sc=new THREE.Scene();this.sc.add(m);this.cam=new THREE.Camera();
     this.cq=new THREE.FullScreenQuad(new THREE.ShaderMaterial({uniforms:{t:{value:null}},depthTest:false,depthWrite:false,vertexShader:VSQ,fragmentShader:'uniform sampler2D t;varying vec2 vUv;void main(){gl_FragColor=vec4(texture2D(t,vUv).rgb,1.);}'}));
     cv.addEventListener('webglcontextrestored',()=>{t.needsUpdate=true;hudReset()})}
@@ -1120,7 +1139,7 @@ class HudPass extends (THREE.Pass||Object){
   render(r,wb,rb){
     if(this.renderToScreen){this.cq.material.uniforms.t.value=rb.texture;r.setRenderTarget(null);this.cq.render(r)}
     if(!this.geo.instanceCount)return;
-    const ac=r.autoClear;r.autoClear=false;r.setRenderTarget(this.renderToScreen?null:rb);r.render(this.sc,this.cam);r.autoClear=ac}}
+    const ac=r.autoClear;r.autoClear=false;r.setRenderTarget(this.renderToScreen?null:rb);r.render(this.sc,this.cam);if(!this.renderToScreen&&this.mg.instanceCount)r.render(this.ms,this.cam);r.autoClear=ac}}
 function hudReset(){HU.map.clear();HU.sh=[];HU.y=0;HU.dirty=true}
 // a tile for this key: painted now if it is new. paint(g) draws in the element's own units, the tile is as sharp as the screen
 function hudTile(key,w,h,paint){
@@ -1209,8 +1228,13 @@ function updHudGL(){
       let x=r.left+(o.t==='t'?o.x0:-o.p)*k,y=r.top+(o.t==='t'?o.y0:-o.p)*k;if(k===o.zm){x=Math.round(x*px)/px;y=Math.round(y*px)/px}   // at rest: on whole pixels, so it stays crisp
       const j=n*4;R[j]=x;R[j+1]=y;R[j+2]=t.w*k;R[j+3]=t.h*k;T[j]=t.u;T[j+1]=t.v;T[j+2]=t.uw;T[j+3]=t.vh;C[j]=c0;C[j+1]=c1;C[j+2]=c2;C[j+3]=c3;O[n]=a;n++}
     H.geo.instanceCount=n;H.mat.uniforms.uS.value.set(innerWidth,VH);for(const [A,k] of [[H.R,4],[H.T,4],[H.C,4],[H.O,1]]){A.updateRange.count=Math.max(1,n)*k;A.needsUpdate=true}
+    // the mask covers every pane of glass and every piece drawn
+    {const m=H.M.array,w=H.MO.array,put=(x,y,a,b,o)=>{const j=q*4;m[j]=x;m[j+1]=y;m[j+2]=a;m[j+3]=b;w[q++]=o};let q=0;
+     if(glass&&FX.hud){const U=glass.uniforms,sy=cv.height/VH;for(let i=0;i<U.uN.value;i++){const v=U.uR.value[i];put((v.x-v.z)/px,VH-(v.y+v.w)/sy,2*v.z/px,2*v.w/sy,U.uK.value[i].z)}
+       for(let i=0;i<n;i++){const j=i*4,x0=Math.max(R[j],C[j]),y0=Math.max(R[j+1],C[j+1]),x1=Math.min(R[j]+R[j+2],C[j+2]),y1=Math.min(R[j+1]+R[j+3],C[j+3]);if(x1>x0&&y1>y0)put(x0,y0,x1-x0,y1-y0,O[i])}}
+     H.mg.instanceCount=q;H.M.updateRange.count=Math.max(1,q)*4;H.MO.updateRange.count=Math.max(1,q);H.M.needsUpdate=H.MO.needsUpdate=true}
     if(!HU.full)break;hudReset()}}   // the texture is full of tiles no longer in use: start it over and paint what is on screen
-new MutationObserver(()=>{HU.dirty=true}).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','data-i','data-v','disabled']});
+new MutationObserver(()=>{HU.dirty=true}).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','data-i','data-v','data-t','disabled']});
 for(const e of ['focusin','focusout'])document.addEventListener(e,()=>{HU.dirty=true});
 if(document.fonts){const f=()=>{HU.epoch++;hudReset()};document.fonts.ready.then(f);document.fonts.addEventListener&&document.fonts.addEventListener('loadingdone',f)}
 
@@ -1387,8 +1411,8 @@ void main(){
      for(const t of [wb,rb])t.scissorTest=false;r.setScissorTest(false)}}
   composer.addPass(glass);
   hudP=new HudPass(cv);composer.addPass(hudP);
-  fxB=new THREE.ShaderPass({uniforms:Object.assign(ovUniforms(),{uCurve:{value:0},uWob:{value:0},uTrack:{value:0},uWeave:{value:new THREE.Vector2()},uWarp:{value:0},uJit:{value:0},tDiffuse:{value:null},uAb:{value:0},uAbI:{value:1},uAbE:{value:0},uAbA:{value:0},uBleed:{value:0},uFilm:{value:0},uFade:{value:0},uSat:{value:.5},uTemp:{value:.5}}),
-    vertexShader:VSQ,fragmentShader:OVGL+`uniform sampler2D tDiffuse;uniform vec2 uWeave;uniform float uAb,uAbI,uAbE,uAbA,uBleed,uFilm,uFade,uSat,uTemp,uCurve,uWob,uTrack,uWarp,uJit;varying vec2 vUv;
+  fxB=new THREE.ShaderPass({uniforms:Object.assign(ovUniforms(),{uCurve:{value:0},uWob:{value:0},uTrack:{value:0},uWeave:{value:new THREE.Vector2()},uWarp:{value:0},uJit:{value:0},tDiffuse:{value:null},uAb:{value:0},uAbI:{value:1},uAbE:{value:0},uAbA:{value:0},uBleed:{value:0},uFilm:{value:0},uFade:{value:0},uSat:{value:.5},uTemp:{value:.5},uHk:{value:1}}),
+    vertexShader:VSQ,fragmentShader:OVGL+`uniform sampler2D tDiffuse;uniform vec2 uWeave;uniform float uHk,uAb,uAbI,uAbE,uAbA,uBleed,uFilm,uFade,uSat,uTemp,uCurve,uWob,uTrack,uWarp,uJit;varying vec2 vUv;
       float h1(float x){return fract(sin(x*12.9898+uSeed*78.233)*43758.5453);}
       float h0(float x){return fract(sin(x*12.9898)*43758.5453);}
       float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(h0(i),h0(i+1.),f)*2.-1.;}   // smooth 1D noise, -1..1
@@ -1398,6 +1422,7 @@ void main(){
       void main(){vec2 uv=vUv;vec3 c;
         if(uCurve>0.){vec2 q=uv*2.-1.;q*=1.+(q.yx*q.yx)*uCurve*.24;uv=q*.5+.5;}  // a bulging tube: lines bow out toward the edges
         uv+=uWeave;
+        float hk=mix(uHk,1.,texture2D(tDiffuse,uv).a);   // how strongly this spot is torn, smeared and split: less over the interface
         float tt=mod(uT,600.);
         if(uWarp>0.){   // a weak signal: the picture sways in slow, uneven waves (three scales of noise), stronger and weaker by turns
           float w=n1(uv.y*2.7+tt*.31)*.6+n1(uv.y*7.9-tt*.83+13.)*.28+n1(uv.y*23.-tt*2.3+41.)*.12;
@@ -1405,24 +1430,24 @@ void main(){
         if(uJit>0.){   // tremor: single lines slip sideways, in bursts that drift down the screen
           float ln=floor(uv.y*uRes.y/(uPr*1.5)),fr=floor(tt*24.),act=smoothstep(.25,.85,n1(tt*1.1+uv.y*3.1+5.)*.5+.5);
           float j=n1(ln*.11+fr*17.3)*.72+n1(ln*.47+fr*5.1)*.24+(h0(ln*.137+fr*7.31)-.5)*.2;   // a few lines lean together (the sync wavers), and single lines slip
-          uv.x+=j*act*uJit*.006;}
+          uv.x+=j*act*uJit*.006*hk;}
         float y=uv.y*uRes.y,off=0.,band=0.;
         if(uWob>0.)off+=uWob*(sin(uv.y*9.+uT*1.7)*.0016+sin(uv.y*41.-uT*3.3)*.0006+(h1(floor(y/2.))-.5)*.0011);
         if(uTrack>0.){float d=abs(uv.y-(1.-fract(uT*.06+.3)));band=smoothstep(.07,0.,d)*uTrack;off+=band*(h1(floor(y/3.)+7.)-.5)*.035;}
         if(uTrack>0.){float hsw=smoothstep(.035,.0,uv.y)*uTrack;off+=hsw*(.006+h1(floor(y/2.)+floor(uT*30.)*.37)*.018);band=max(band,hsw*.8);}  // head switching: the last lines of a tape frame tear sideways
-        uv.x+=off;
+        uv.x+=off*hk;
         c=texture2D(tDiffuse,uv).rgb;
         if(uAb>0.){vec2 css=uRes/uPr,p=(uv-.5)*css;float r=length(p)/(.5*length(css));
           // red and blue land apart: along the chosen angle everywhere, or (radial) outward from the centre, growing toward the edges
-          vec2 o=mix(vec2(cos(uAbA),sin(uAbA)),p/max(length(p),1e-3)*pow(r,1.5)*1.4,uAbE)*uAb*8./css;
+          vec2 o=mix(vec2(cos(uAbA),sin(uAbA)),p/max(length(p),1e-3)*pow(r,1.1)*.95,uAbE)*uAb*hk*8./css;
           // a lens spreads each colour over a short smear, not a clean copy: three taps a side, heaviest at the far end
           vec3 s=vec3(texture2D(tDiffuse,uv+o).r*.45+texture2D(tDiffuse,uv+o*.68).r*.33+texture2D(tDiffuse,uv+o*.36).r*.22,c.g,
                       texture2D(tDiffuse,uv-o).b*.45+texture2D(tDiffuse,uv-o*.68).b*.33+texture2D(tDiffuse,uv-o*.36).b*.22);
           c=mix(c,s,uAbI);}
-        if(uBleed>0.){vec3 y=toYIQ(c);vec2 ch=y.yz;float ws=1.,l1=y.x;   // tape keeps sharp brightness but smears colour to the right
-          for(int k=1;k<=4;k++){float w=1./float(k+1);vec3 q=toYIQ(texture2D(tDiffuse,uv-vec2(float(k)*uBleed*2.6*uPr/uRes.x,0.)).rgb);ch+=q.yz*w;ws+=w;if(k==1)l1=q.x;}
+        if(uBleed>0.){float bl=uBleed*hk;vec3 y=toYIQ(c);vec2 ch=y.yz;float ws=1.,l1=y.x;   // tape keeps sharp brightness but smears colour to the right
+          for(int k=1;k<=4;k++){float w=1./float(k+1);vec3 q=toYIQ(texture2D(tDiffuse,uv-vec2(float(k)*bl*2.6*uPr/uRes.x,0.)).rgb);ch+=q.yz*w;ws+=w;if(k==1)l1=q.x;}
           // and the playback head's sharpening rings: a thin light edge just right of each dark-to-light step
-          c=toRGB(vec3(y.x+(y.x-l1)*.45*uBleed,mix(y.yz,ch/ws*1.1,min(1.,uBleed*1.6))));}
+          c=toRGB(vec3(y.x+(y.x-l1)*.45*bl,mix(y.yz,ch/ws*1.1,min(1.,bl*1.6))));}
         if(uFilm>0.){float L=dot(c,LUM),t=(uTemp-.5)*2.;c=mix(vec3(L),c,uSat*2.);c*=vec3(1.+t*.1,1.+t*.015,1.-t*.13);
           c=mix(c,vec3(.085,.065,.09)+c*.8,uFade);}                      // faded print: blacks lift, whites dim
         if(band>0.){float n=h1(floor(y/2.)*1.31+floor(uv.x*uRes.x/4.)*.173);c=mix(c,vec3(.15+n*.85),band*.45*step(.6,n));c*=1.-band*.15;}
@@ -1492,11 +1517,11 @@ const FXDEF=[
   ['proj','Projetor de filme',[['weave','Tremor'],['flick','Cintilação'],['dust','Poeira e riscos']],''],
   ['hiss','Chiado',[['snow','Chuvisco'],['warp','Distorção'],['jit','Tremor'],['hum','Ondulação']],'Sinal analógico fraco: chuvisco que vem e vai, a imagem ondulando devagar, linhas que tremem em rajadas e uma faixa clara que sobe a tela.']];
 // the house preset: GRAI 29/30/51 · AB 53/100/0°/100 · FILM 100/+2/+40 · VHS 100/0/0 · HISS 30/35/30/30 · HUD (the others off, ready with mid values)
-const FXD={hud:true,grain:{on:true,amt:.29,size:.3,col:.51},ab:{on:true,dist:.53,amt:1,ang:0,edge:1},vig:{on:false,amt:.45,soft:.4},film:{on:true,fade:1,sat:.51,temp:.7},
+const FXD={hud:true,hudk:.45,grain:{on:true,amt:.29,size:.3,col:.51},ab:{on:true,dist:.53,amt:1,ang:0,edge:1},vig:{on:false,amt:.45,soft:.4},film:{on:true,fade:1,sat:.51,temp:.7},
   crt:{on:false,lines:.35,size:.3,curve:.3},vhs:{on:true,bleed:1,track:0,wob:0},proj:{on:false,weave:.35,flick:.3,dust:.35},hiss:{on:true,snow:.3,warp:.35,jit:.3,hum:.3}};
 {const o=store.fx||{};if(store.grain&&!o.grain)o.grain=store.grain;delete store.grain;
  if(o.ab&&o.ab.dist===undefined){o.ab.dist=o.ab.amt;o.ab.amt=.8}            // 'intensity' used to be the distance
- store.fx={hud:o.hud===undefined?FXD.hud:!!o.hud};for(const [k] of FXDEF)store.fx[k]=Object.assign({},FXD[k],o[k]||{})}
+ store.fx={hud:o.hud===undefined?FXD.hud:!!o.hud,hudk:o.hudk>=0?+o.hudk:FXD.hudk};for(const [k] of FXDEF)store.fx[k]=Object.assign({},FXD[k],o[k]||{})}
 const FX=store.fx,on=k=>FX[k].on;
 // the slider values become shader values; the shared overlay values go to whichever step draws them
 let flk=0;
@@ -1509,7 +1534,7 @@ function applyFx(){
   U.uFilm.value=on('film')?1:0;U.uFade.value=FX.film.fade;U.uSat.value=FX.film.sat;U.uTemp.value=FX.film.temp;
   U.uCurve.value=on('crt')?FX.crt.curve:0;U.uWob.value=on('vhs')?FX.vhs.wob:0;U.uTrack.value=on('vhs')?FX.vhs.track:0;
   U.uWarp.value=on('hiss')?FX.hiss.warp:0;U.uJit.value=on('hiss')?FX.hiss.jit:0;
-  fxB.enabled=FXDEF.some(([k])=>on(k));
+  U.uHk.value=FX.hudk;fxB.enabled=FXDEF.some(([k])=>on(k));
   composer.passes.splice(0,composer.passes.length,...(FX.hud?[fxA,blurP,glass,hudP,fxB]:[fxA,fxB,blurP,glass,hudP]))}
 
 // per frame: the film frame counter (24 a second), the projector weave and lamp, the layers and the interface
@@ -2320,10 +2345,10 @@ $('#vMusic').onchange=()=>save();
   const sv=(k,sk,c)=>c==2?Math.round(FX[k][sk]*180)+'°':c?(pc(FX[k][sk])*2-100>0?'+':'')+(pc(FX[k][sk])*2-100):''+pc(FX[k][sk]);
   box.innerHTML=FXDEF.map(([k,name,sl,note])=>`<div class="fxs" data-k="${k}"><div class="fxh"><button class="fxx t" aria-expanded="false"><i>+</i>${name}</button><button class="sw" aria-label="${name}"></button></div>
     <div class="fxb"><div>${sl.map(([sk,lab,c])=>`<label class="sl t"><span>${lab}</span><input type="range" min="0" max="1" step=".01" data-s="${sk}"${c?` data-c="${c}"`:''}><output></output></label>`).join('')}${note?`<p class="gnote">${note}</p>`:''}</div></div></div>`).join('');
-  function fxUI(){$('#fxHud').classList.toggle('on',FX.hud);$('#fxHud').setAttribute('aria-pressed',FX.hud);
+  function fxUI(){$('#fxHud').classList.toggle('on',FX.hud);$('#fxHud').setAttribute('aria-pressed',FX.hud);$('#fxK').style.display=FX.hud?'':'none';$('#fxHk').value=FX.hudk;$('#fxHk').nextElementSibling.textContent=pc(FX.hudk);
     for(const S of box.children){const k=S.dataset.k;S.classList.toggle('off',!on(k));const w=S.querySelector('.sw');w.classList.toggle('on',on(k));w.setAttribute('aria-pressed',on(k));
       for(const I of S.querySelectorAll('input')){I.value=FX[k][I.dataset.s];I.nextElementSibling.textContent=sv(k,I.dataset.s,+I.dataset.c||0)}}
-    $('#fxSum').textContent=FXDEF.map(([k,,sl])=>k.toUpperCase().slice(0,4)+' '+(on(k)?sl.map(([sk,,c])=>sv(k,sk,c)).join('/'):'–')).join(' · ')+(FX.hud?' · HUD':'');
+    $('#fxSum').textContent=FXDEF.map(([k,,sl])=>k.toUpperCase().slice(0,4)+' '+(on(k)?sl.map(([sk,,c])=>sv(k,sk,c)).join('/'):'–')).join(' · ')+(FX.hud?' · HUD '+pc(FX.hudk):'');
     const n=FXDEF.filter(([k])=>on(k)).length;$('#bFx').textContent='Efeitos retrô: '+(n?n+(n>1?' ligados':' ligado'):'desligados')}
   window.fxUI=fxUI;
   box.addEventListener('click',e=>{const S=e.target.closest('.fxs');if(!S)return;const k=S.dataset.k;
@@ -2332,8 +2357,9 @@ $('#vMusic').onchange=()=>save();
   box.addEventListener('input',e=>{const I=e.target,S=I.closest('.fxs');if(!S)return;const k=S.dataset.k;FX[k][I.dataset.s]=+I.value;
     if(!FX[k].on)FX[k].on=true;applyFx();fxUI()});
   box.addEventListener('change',()=>save());
+  $('#fxHk').oninput=e=>{FX.hudk=+e.target.value;applyFx();fxUI()};$('#fxHk').onchange=()=>save();
   $('#fxHud').onclick=()=>{FX.hud=!FX.hud;save();applyFx();fxUI()};
-  $('#fxDef').onclick=()=>{FX.hud=FXD.hud;for(const [k] of FXDEF)Object.assign(FX[k],FXD[k]);save();applyFx();fxUI()};
+  $('#fxDef').onclick=()=>{FX.hud=FXD.hud;FX.hudk=FXD.hudk;for(const [k] of FXDEF)Object.assign(FX[k],FXD[k]);save();applyFx();fxUI()};
   $('#fxOff').onclick=()=>{for(const [k] of FXDEF)FX[k].on=false;save();applyFx();fxUI()};
   $('#bFx').onclick=()=>{fxUI();$('#pPause').classList.remove('on');$('#pFx').classList.add('on')};
   $('#bFxOk').onclick=()=>{save();$('#pFx').classList.remove('on');$('#pPause').classList.add('on')};
@@ -2360,14 +2386,17 @@ const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=
 function trackArrows(B,str){const cs=[...B.cells.values()];return str.split(' ').map(q=>{const [i,w]=q.split(':');let c=cs[parseInt(i,36)];const cells=[{p:c.p,n:c.n}];
   for(let j=0;j<w.length-1;j++){c=B.cells.get(K(B.step(c.p,c.n,B.tdirs(c.n)[+w[j]]).p));cells.push({p:c.p,n:c.n})}return{cells,t:B.tdirs(c.n)[+w[w.length-1]]}})}
 
-const RMSG={rede:'Não deu para falar com o servidor das corridas. As salas funcionam no site publicado, com internet. Aqui você ainda pode treinar.',codigo:'Não achei essa sala. Confira as 4 letras do código.',cheia:'Essa sala já está cheia (8 jogadores).',sala:'Essa sala foi fechada.',ocupado:'O servidor está ocupado. Tente de novo.',servidor:'O servidor tropeçou. Tente de novo.',anfitriao:'Só o anfitrião pode começar.'};
+// the rooms live on the game's own site: in the preview inside Claude, or on a host without the function, there are none
+const NOROOMS=!/^https?:$/.test(location.protocol)||/claude|anthropic|github\.io$/.test(location.hostname);
+const RMSG={aqui:'As salas só funcionam no site do jogo no Netlify, não nesta prévia. Aqui dá para treinar sozinho.',rede:'Sem resposta do servidor das corridas. Confira a internet e tente de novo.',semservidor:'O site está no ar, mas o servidor das corridas não foi publicado junto.',codigo:'Não achei essa sala. Confira as 4 letras do código.',cheia:'Essa sala já está cheia (8 jogadores).',sala:'Essa sala foi fechada.',ocupado:'O servidor está ocupado. Tente de novo.',servidor:'O servidor das corridas deu erro. Tente de novo.',anfitriao:'Só o anfitrião pode começar.'};
 async function net(op,x){
+  if(NOROOMS)return{err:'aqui'};
   const t0=performance.now(),ab=new AbortController(),to=setTimeout(()=>ab.abort(),9000);
-  try{const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op,key:store.rk,id:NET.id,name:store.name||'',...x}),signal:ab.signal}),j=await r.json(),t1=performance.now();
+  try{const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op,key:store.rk,id:NET.id,name:store.name||'',...x}),signal:ab.signal}),t1=performance.now();let j;try{j=await r.json()}catch(e){return{err:r.status<500?'semservidor':'servidor',st:r.status}}
     if(j.now){const s={rtt:t1-t0,off:j.now-(t0+t1)/2,t:t1};
       if(NET.smp.length&&Math.abs(s.off-NET.smp[0].off)>NET.smp[0].rtt+s.rtt+400)NET.smp=[];   // the phone slept: its clock stood still, start over
       NET.smp.push(s);NET.smp=NET.smp.filter(q=>t1-q.t<90000).sort((a,b)=>a.rtt-b.rtt).slice(0,10)}
-    return r.ok&&!j.err?j:{err:j.err||'servidor'}}
+    return r.ok&&!j.err?j:{err:j.err||'servidor',st:r.status}}
   catch(e){return{err:'rede'}}finally{clearTimeout(to)}}
 function plan(ms){clearTimeout(NET.tm);if(NET.id&&!document.hidden)NET.tm=setTimeout(poll,ms)}
 async function poll(){
@@ -2384,9 +2413,9 @@ function onRoom(r){
 function keepRoom(){try{if(NET.id)localStorage.setItem(ROOMK,JSON.stringify({id:NET.id,at:Date.now(),round:RC.on&&!RC.solo&&!RC.fin?RC.round:0,pen:RC.pen,gone:RC.on?arrows.filter(A=>!A.alive).map(A=>A.i):[]}));else localStorage.removeItem(ROOMK)}catch(e){}}
 function dropRoom(){clearTimeout(NET.tm);NET.id='';NET.st=null;NET.seen=0;NET.me={r:0,g:0,p:0,f:0};keepRoom()}
 async function enterRoom(op,x){
-  store.name=$('#rName').value.trim().slice(0,12);if(!store.name){rMsg('Escreva seu nome primeiro.');$('#rName').focus();return}
+  store.name=$('#rName').value.trim().slice(0,12);if(!store.name){rMsg('Escreva seu nome primeiro.');want=()=>enterRoom(op,x);openField('#rName');return}
   save();document.activeElement&&document.activeElement.blur();rMsg('Conectando…');$('#pRace').classList.add('wait');
-  const r=await net(op,x);$('#pRace').classList.remove('wait');if(r.err){rMsg(RMSG[r.err]||RMSG.servidor);return}
+  const r=await net(op,x);$('#pRace').classList.remove('wait');if(r.err){rMsg(rErr(r));return}
   rMsg('');NET.me={r:0,g:0,p:0,f:0};NET.seen=r.round&&srv()>r.at?r.round:0;   // a race already under way: in from the next one
   RC.solo=false;raceView('room');onRoom(r);plan(1200)}
 function leaveRoom(){if(NET.id)net('leave');dropRoom()}
@@ -2441,27 +2470,38 @@ function raceUI(){
     $('#rEndP').textContent=(RC.pen?RC.pen+(RC.pen>1?' batidas':' batida')+' (+'+RC.pen*5+' s). ':'Nenhuma batida! ')+(RC.rec===2?'Novo recorde seu nesta pista!':RC.rec===1&&RC.solo?'Primeiro tempo nesta pista.':run.length?runTxt(run)+'.':'');
     const pl=S.filter(p=>!p.out);$('#rRank').replaceChildren(...pl.map((p,j)=>{const li=el('li','t'+(p.me?' me':'')),dot=el('i','dot');dot.style.background=RCOL[p.c%8];li.append(el('b','',(j+1)+'º'),dot,el('span','',p.n),el('em','',rstat(p)));return li}));
     $('#rRank').classList.toggle('sm',pl.length>5);$('#rMore').textContent=RC.solo?'Correr de novo':host?'Nova corrida':'Voltar à sala';$('#rOut').textContent=RC.solo?'Trocar de pista':'Sair da sala'}}
+const rErr=r=>(RMSG[r.err]||RMSG.servidor)+(/^(servidor|semservidor)$/.test(r.err)&&r.st?' (código '+r.st+')':'');
 function rMsg(t){$('#rMsg').textContent=t;$('#rMsg').style.display=t?'':'none'}
-function raceView(v,msg=''){const P=$('#pRace');P.dataset.v=v;rMsg(msg);if(v==='in'){$('#rRib').textContent='Corrida';$('#rName').value=store.name||''}else if(v==='end')$('#rRib').textContent='Chegada';raceUI();if(!P.classList.contains('on')){closePanels();P.classList.add('on')}}
+function raceView(v,msg=''){const P=$('#pRace');typing('');P.dataset.v=v;rMsg(msg);if(v==='in'){$('#rRib').textContent='Corrida';$('#rName').value=store.name||''}else if(v==='end')$('#rRib').textContent='Chegada';raceUI();if(!P.classList.contains('on')){closePanels();P.classList.add('on')}}
+let want=null,typT=0;const TOUCH=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
+function typing(k){clearTimeout(typT);const P=$('#pRace');if(!TOUCH||(P.dataset.t||'')===k)return;if(k){P.dataset.t=k;cv.style.height=VH+'px'}else{delete P.dataset.t;cv.style.height=''}HU.dirty=true}
+function openField(q){const f=$(q);typing(q==='#rName'?'name':'code');void f.offsetWidth;f.focus({preventScroll:true})}
 // changing the difficulty or the track: at once on this phone, then for the whole room
 let cfgT=0;
 function setTrack(d,t){t=(t+TRK[d].length)%TRK[d].length;tone(520+d*90,.08,'triangle',.1);if(RC.solo){RC.d=d;RC.t=t;raceUI();return}
   if(!NET.st||!NET.st.host)return;NET.st.d=d;NET.st.t=t;raceUI();clearTimeout(cfgT);cfgT=setTimeout(async()=>{const r=await net('config',{d,t});if(!r.err&&NET.id===r.id){if(NET.st&&(NET.st.d!==d||NET.st.t!==t))return;onRoom(r)}},350)}
 function soloRace(){beginRace({solo:true,d:RC.d,t:RC.t,at:srv()+3300})}
-$('#bRace').onclick=()=>{if(state!=='home')return;ac();startTilt();saveRun();raceView(NET.id?'room':'in')};
+$('#bRace').onclick=()=>{if(state!=='home')return;want=null;ac();startTilt();saveRun();raceView(NET.id?'room':'in',NOROOMS?RMSG.aqui:'')};
 $('#rNew').onclick=()=>{ac();startTilt();enterRoom('create',{d:store.dif,t:0})};
-$('#rGo').onclick=()=>{ac();startTilt();const code=$('#rCode').value.toUpperCase().replace(/[^A-Z]/g,'');if(code.length!==4){rMsg('O código tem 4 letras.');$('#rCode').focus();return}enterRoom('join',{code})};
+$('#rGo').onclick=()=>{ac();startTilt();const code=$('#rCode').value.toUpperCase().replace(/[^A-Z]/g,'');if(code.length!==4){rMsg('O código tem 4 letras.');openField('#rCode');return}enterRoom('join',{code})};
 $('#rCode').oninput=e=>{const v=e.target.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);if(v!==e.target.value)e.target.value=v};
-$('#rCode').onkeydown=e=>{if(e.key==='Enter')$('#rGo').onclick()};$('#rName').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+$('#rCode').onkeydown=e=>{if(e.key==='Enter')$('#rGo').onclick()};$('#rName').onkeydown=e=>{if(e.key==='Enter')$('#rOk').onclick()};
 $('#rName').onchange=e=>{store.name=e.target.value.trim().slice(0,12);save()};
-for(const q of ['#rName','#rCode'])$(q).onblur=()=>setTimeout(()=>scrollTo(0,0),50);   // iPhone: back in place after the keyboard
+// the name was asked for on the way into a room: once written, go on with that
+$('#rOk').onclick=()=>{const w=want;want=null;$('#rName').blur();typing('');store.name=$('#rName').value.trim().slice(0,12);save();if(store.name){rMsg('');if(w)w()}};
+for(const q of ['#rName','#rCode']){const f=$(q),k=q==='#rName'?'name':'code';
+  // the field moves to the top first and only then takes the keyboard: the phone finds it in plain sight and leaves the page where it is
+  f.addEventListener('touchend',e=>{if(document.activeElement===f)return;e.preventDefault();openField(q)},{passive:false});
+  f.addEventListener('focus',()=>typing(k));f.addEventListener('blur',()=>{clearTimeout(typT);typT=setTimeout(()=>{typing('');scrollTo(0,0);setTimeout(fit,350)},180)})}
+$('#pRace').addEventListener('mousedown',e=>{if($('#pRace').dataset.t&&e.target.closest('button'))e.preventDefault()});   // a button pressed while writing does not close the keyboard before it acts
+if(window.visualViewport)visualViewport.addEventListener('scroll',()=>{if($('#pRace').dataset.t&&(visualViewport.offsetTop>1||scrollY>0))scrollTo(0,0)});
 $('#rSolo').onclick=()=>{ac();startTilt();if(NET.id)leaveRoom();RC.solo=true;RC.d=store.dif;RC.t=0;raceView('room')};
 $('#rBack').onclick=()=>closePanels();
 $('#rInv').onclick=async()=>{const url=location.origin+location.pathname+'?sala='+NET.st.code,text='Corrida no Seta Livre 3D! Entre na sala '+NET.st.code+':';
   try{if(navigator.share){await navigator.share({title:'Seta Livre 3D',text,url});return}await navigator.clipboard.writeText(text+' '+url);rMsg('Convite copiado. É só colar na conversa.')}catch(e){if(e.name!=='AbortError')rMsg('Passe o código '+NET.st.code+' para seus amigos.')}};
 [...$('#rSeg').children].forEach((q,k)=>q.onclick=()=>setTrack(k,RC.solo?RC.t:NET.st?NET.st.t:0));
 $('#rPrev').onclick=()=>RC.solo?setTrack(RC.d,RC.t-1):setTrack(NET.st.d,NET.st.t-1);$('#rNext').onclick=()=>RC.solo?setTrack(RC.d,RC.t+1):setTrack(NET.st.d,NET.st.t+1);
-$('#rStart').onclick=async()=>{ac();startTilt();if(RC.solo){soloRace();return}if(!NET.st)return;clearTimeout(cfgT);rMsg('Preparando a largada…');const r=await net('start',{d:NET.st.d,t:NET.st.t});if(r.err){rMsg(RMSG[r.err]||RMSG.servidor);return}rMsg('');onRoom(r);plan(1200)};
+$('#rStart').onclick=async()=>{ac();startTilt();if(RC.solo){soloRace();return}if(!NET.st)return;clearTimeout(cfgT);rMsg('Preparando a largada…');const r=await net('start',{d:NET.st.d,t:NET.st.t});if(r.err){rMsg(rErr(r));return}rMsg('');onRoom(r);plan(1200)};
 $('#rLeave').onclick=()=>{if(!RC.solo)leaveRoom();raceView('in')};
 $('#rMore').onclick=()=>{if(RC.solo){soloRace();return}const h=NET.st&&NET.st.host,d=RC.d,t=RC.t;raceOff();raceView('room');if(h&&NET.st.d===d&&NET.st.t===t)setTrack(d,t+1)};
 $('#rOut').onclick=()=>{const s=RC.solo;if(!s)leaveRoom();raceOff();raceView(s?'room':'in')};
@@ -2469,7 +2509,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeou
 // opened from an invitation (?sala=ABCD), or reopened in the middle of a race
 function raceBoot(){
   const code=(new URLSearchParams(location.search).get('sala')||'').toUpperCase();
-  if(/^[A-Z]{4}$/.test(code)){history.replaceState(null,'',location.pathname);raceView('in');$('#rCode').value=code;if(store.name)$('#rGo').onclick();else rMsg('Escreva seu nome e toque em Entrar.');return}
+  if(/^[A-Z]{4}$/.test(code)){history.replaceState(null,'',location.pathname);raceView('in');$('#rCode').value=code;if(store.name)$('#rGo').onclick();else{want=()=>$('#rGo').onclick();rMsg('Você foi convidado! Toque em Seu nome e escreva.')}return}
   try{const b=JSON.parse(localStorage.getItem(ROOMK)||'null');if(b&&b.id&&Date.now()-b.at<600000&&!NET.id){NET.id=b.id;NET.back=b;net('sync',{}).then(r=>{
     if(NET.id!==b.id||state!=='home')return;if(r.err){dropRoom();return}
     const me=r.pl.find(p=>p.me);NET.seen=r.round&&srv()>r.at&&!(b.round===r.round&&me&&!(me.r===r.round&&me.f))?r.round:0;NET.me=me?{r:me.r,g:me.g,p:me.p,f:me.f}:NET.me;raceView('room');onRoom(r);plan(1200)})}}catch(e){}}
@@ -2567,8 +2607,10 @@ document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
 {let lastTE=0;document.addEventListener('touchend',e=>{const now=e.timeStamp,tg=e.target;
   if(now-lastTE<380&&!(tg.closest&&tg.closest('input,select,textarea'))){e.preventDefault();const b=tg.closest&&tg.closest('button,a,[role=button]');if(b&&!b.disabled)b.click()}
   lastTE=now},{passive:false})}
-addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));addEventListener('pageshow',()=>{fit();setTimeout(fit,500)});
-if(window.visualViewport)visualViewport.addEventListener('resize',fit);setTimeout(fit,800);setTimeout(fit,2000); // iPhone settles the app's real size a moment after launch
+// the keyboard changes the window's size too: while a field is being filled in the picture stays as it is (unless the phone is turned)
+let fitW=innerWidth;const refit=()=>{if($('#pRace').dataset.t&&innerWidth===fitW)return;fitW=innerWidth;fit()};
+addEventListener('resize',refit);addEventListener('orientationchange',()=>setTimeout(fit,300));addEventListener('pageshow',()=>{fit();setTimeout(fit,500)});
+if(window.visualViewport)visualViewport.addEventListener('resize',refit);setTimeout(fit,800);setTimeout(fit,2000); // iPhone settles the app's real size a moment after launch
 addEventListener('keydown',e=>{if(e.key==='h')hint();if(e.key==='r')startLevel(lvl)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play'&&!RC.on)$('#bPause').onclick()});
 

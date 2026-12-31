@@ -1,0 +1,9 @@
+# Netlify: the game is the folder seta-livre-3d, served as it is (nothing to build); the race rooms are the function in
+# netlify/functions. Written here so that both are found whatever the site's own settings say.
+[build]
+  base = "/"
+  publish = "seta-livre-3d"
+  command = ""
+
+[functions]
+  directory = "netlify/functions"

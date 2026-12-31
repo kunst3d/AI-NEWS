@@ -13,7 +13,17 @@ const cleanName = v => String(v ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200
 const okKey = k => typeof k === 'string' && /^[a-z0-9]{12,32}$/.test(k);
 const okRoom = r => typeof r === 'string' && /^\d{5}\/[A-Z]{4}$/.test(r);
 
+// opened in a browser, the address says whether the rooms work here: a record is written, read back and deleted
+async function health() {
+  try {
+    const db = getStore({ name: 'corrida', consistency: 'strong' }), k = 'teste/' + Math.random().toString(36).slice(2);
+    await db.setJSON(k, { ok: 1 }); const r = await db.get(k, { type: 'json' }); await db.delete(k);
+    return reply(r && r.ok ? { servidor: 'funcionando' } : { servidor: 'sem armazenamento' }, r && r.ok ? 200 : 500);
+  } catch (e) { console.error(e); return reply({ servidor: 'com erro', motivo: String(e && e.name || 'erro') + ': ' + String(e && e.message || '').slice(0, 160) }, 500) }
+}
+
 export default async function corrida(req) {
+  if (req.method === 'GET') return health();
   if (req.method !== 'POST') return reply({ err: 'metodo' }, 405);
   let q; try { const t = await req.text(); if (t.length > 1000) throw 0; q = JSON.parse(t) } catch { return reply({ err: 'pedido' }, 400) }
   if (!q || !okKey(q.key)) return reply({ err: 'pedido' }, 400);
