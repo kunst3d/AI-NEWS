@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-title" content="Seta Livre">
 <script>if(navigator.standalone===true)document.documentElement.classList.add('app')</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap" rel="stylesheet">
+<link id="fcss" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 /* VOICE: bright mobile arcade, glossy and celebratory, very few words
    IDEA: a holographic sweet-shop cube glowing in a sunset sky, wrapped in ink arrows
@@ -36,6 +36,12 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 #bg::after{content:"";position:absolute;inset:0;background:radial-gradient(130% 90% at 50% 50%,transparent 55%,rgba(40,20,110,.28))}
 #c{position:fixed;inset:0;width:100%;height:calc(100% + var(--gap,0px));display:block;touch-action:none}
 .t{text-shadow:var(--txt)}
+/* the opening: covers the page until the game can draw itself whole (libraries, font, icons), in the sky's own colours */
+#load{position:fixed;inset:0;bottom:calc(0px - var(--gap,0px));z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;background:linear-gradient(180deg,#4178b4 0%,#5c74ba 14%,#7a67b3 29%,#b45ab0 47%,#c857a4 66%,#cf5791 82%,#dd6078 100%);transition:opacity .45s}
+#load.off{opacity:0;pointer-events:none}#load svg{width:132px;height:auto;animation:ldb 1.8s ease-in-out infinite alternate}
+#load i{position:relative;display:block;width:120px;height:8px;border-radius:9px;overflow:hidden;background:rgba(48,18,120,.45)}#load i::before{content:"";position:absolute;inset:0 60% 0 0;border-radius:9px;background:linear-gradient(90deg,#69e6ff,#ffd76b);animation:ldr 1.1s ease-in-out infinite alternate}
+#load p{position:absolute;left:24px;right:24px;bottom:calc(env(safe-area-inset-bottom) + 60px);margin:0;text-align:center;font-size:17px;opacity:0;transition:opacity .3s}#load.slow p{opacity:1}
+@keyframes ldb{from{transform:translateY(7px)}to{transform:translateY(-7px)}}@keyframes ldr{to{transform:translateX(150%)}}
 /* top pills */
 .top{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 12px) 12px 0;display:flex;justify-content:space-between;gap:10px;pointer-events:none}
 .pill{display:flex;align-items:center;gap:6px;height:36px;padding:0 16px 0 0;border-radius:99px;font-size:21px;line-height:1;
@@ -307,7 +313,13 @@ html.app{height:auto;min-height:calc(100% + env(safe-area-inset-top))}
 .land .logo{max-width:30vw}
 </style>
 </head>
-<body>
+<body class="hidden-ui">
+<div id="load" role="status" aria-label="Carregando o jogo"><svg viewBox="0 0 120 126" aria-hidden="true"><defs><linearGradient id="l1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b9a2ff"/><stop offset="1" stop-color="#5fd8ee"/></linearGradient><linearGradient id="l2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#58cbe8"/><stop offset=".5" stop-color="#a455e6"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient><linearGradient id="l3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ef7ad8"/><stop offset="1" stop-color="#d95fd0"/></linearGradient></defs>
+<g stroke="#ffcf4a" stroke-width="4" stroke-linejoin="round"><path fill="url(#l1)" d="M60 6 112 33 60 60 8 33Z"/><path fill="url(#l2)" d="M8 33 60 60V120L8 93Z"/><path fill="url(#l3)" d="M112 33 60 60V120L112 93Z"/></g>
+<g fill="none" stroke="#2a1257" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 84V64L34 71V90L47 97V72M41 76 47 70 53 82"/><path d="M73 98V74L98 61V83M92 81 98 87 104 75"/><path d="M38 33 60 22 82 33 66 41M73 43 63 43 67 36"/></g></svg><i></i><p>Está demorando um pouco.<br>Toque para tentar de novo.</p></div>
+<script>{const l=document.getElementById('load'),slow=()=>{l.classList.add('slow');l.onclick=()=>location.reload()},t=setTimeout(slow,15000);
+addEventListener('error',e=>{if(e.target&&/three\.min/.test(e.target.src||''))slow()},true);
+window.opened=()=>{clearTimeout(t);l.onclick=null;l.classList.add('off');setTimeout(()=>l.remove(),500)}}</script>
 <div id="bg"></div>
 <canvas id="c" aria-label="Cubo 3D coberto de setas"></canvas>
 
@@ -1248,12 +1260,13 @@ function hudReset(){HU.map.clear();HU.sh=[];HU.y=0;HU.dirty=true}
 // a tile for this key: painted now if it is new. paint(g) draws in the element's own units, the tile is as sharp as the screen
 function hudTile(key,w,h,paint){
   let t=HU.map.get(key);if(t)return t;const AW=HU.AW,AH=HU.AH,W=Math.min(AW-2,Math.max(1,Math.ceil(w*HU.s))),H=Math.min(AH-2,Math.max(1,Math.ceil(h*HU.s)));
-  let q=null;for(const k of HU.sh)if(k.h>=H&&k.h<=H*1.35+6&&k.x+W+2<=AW&&(!q||k.h<q.h))q=k;
-  if(!q){const sh=Math.ceil(H/8)*8;if(HU.y+sh+2<=AH){HU.sh.push(q={x:0,y:HU.y,h:sh});HU.y+=sh+2}
-    else{for(const k of HU.sh)if(k.h>=H&&k.x+W+2<=AW&&(!q||k.h<q.h))q=k;if(!q){HU.full=true;return null}}}
-  const g=HU.g;HU.cv.width=W;HU.cv.height=H;g.setTransform(HU.s,0,0,HU.s,0,0);paint(g,w,h);
+  const B=H+2;let q=null;for(const k of HU.sh)if(k.h>=B&&k.h<=B*1.35+6&&k.x+W+2<=AW&&(!q||k.h<q.h))q=k;
+  if(!q){const sh=Math.ceil(B/8)*8;if(HU.y+sh<=AH){HU.sh.push(q={x:0,y:HU.y,h:sh});HU.y+=sh}
+    else{for(const k of HU.sh)if(k.h>=B&&k.x+W+2<=AW&&(!q||k.h<q.h))q=k;if(!q){HU.full=true;return null}}}
+  // one clear pixel all around goes along with it: the wall is reused, and an old text left next to this one would show as thin stripes at its edges
+  const g=HU.g;HU.cv.width=W+2;HU.cv.height=B;g.setTransform(HU.s,0,0,HU.s,1,1);g.save();g.beginPath();g.rect(0,0,W/HU.s,H/HU.s);g.clip();paint(g,w,h);g.restore();
   renderer.copyTextureToTexture(new THREE.Vector2(q.x,q.y),{image:HU.cv},hudP.tex);HU.made=(HU.made||0)+1;
-  t={u:q.x/AW,v:q.y/AH,w:W/HU.s,h:H/HU.s,uw:W/AW,vh:H/AH};HU.map.set(key,t);q.x+=W+2;return t}
+  t={u:(q.x+1)/AW,v:(q.y+1)/AH,w:W/HU.s,h:H/HU.s,uw:W/AW,vh:H/AH};HU.map.set(key,t);q.x+=W+2;return t}
 const rgba=c=>{const m=c.match(/[\d.]+/g);return m?[+m[0],+m[1],+m[2],m.length>3?+m[3]:1]:[0,0,0,0]};
 function rrect(g,x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
 // a round glossy bead (counters, step numbers, slider knobs)
@@ -1625,7 +1638,8 @@ function updGlass(){if(!GL_EL.length)glassSetup();const U=glass.uniforms,sx=cv.w
   const ord=[];for(const x of B){x.i0=ord.length;ord.push(...x.m);x.i1=ord.length;x.has=[0,1,2,3].map(l=>x.m.some(i=>Math.abs(U.uK.value[i].w-l)<.5)?1:0)}
   for(const k of ['uR','uK','uC','uE','uF']){const o=U[k].value.slice(0,n);ord.forEach((src,dst)=>U[k].value[dst]=o[src])}
   GBX=B.filter(x=>x.b[2]>x.b[0]&&x.b[3]>x.b[1])}
-function render(){if(composer){updGlass();updHudGL();fxFrame();composer.render()}else renderer.render(scene,camera)}
+function render(){if(renderer.getContext().isContextLost())return;   // the phone has taken the graphics away for a moment: nothing to draw on until it gives them back
+ if(composer){updGlass();updHudGL();fxFrame();composer.render()}else renderer.render(scene,camera)}
 // the retro effects: every one can be turned on and off and has its own sliders (0..1, shown 0..100)
 const FXDEF=[
   ['grain','Grão de filme',[['amt','Intensidade'],['size','Tamanho'],['col','Cor']],'Cor em 0: grão só de brilho, como filme preto e branco.'],
@@ -2875,8 +2889,12 @@ function frame(now){
   if(shake>0){shake=Math.max(0,shake-dt);const s=shake*.4*psz;camera.position.x+=(Math.random()-.5)*s;camera.position.y+=(Math.random()-.5)*s}
   BU.uT.value=clock;sparkMat.uniforms.uT.value=clock;trMat.uniforms.uT.value=clock;
   {const pu=.55+.45*Math.sin(clock*5);for(const A of arrows)if(A.alive&&!A.busy&&A.mat.userData.hit&&A!==pressed)A.mat.emissive.copy(A.mat.userData.em).multiplyScalar(pu)}
-  tilt.mv=stepTilt(dt);stepGuide();stepParticles(dt);render();
+  tilt.mv=stepTilt(dt);stepGuide();stepParticles(dt);render();if(opening)opens(raw);
 }
+// the opening leaves once the picture is complete: the font and the icons are in and a few frames have been drawn with them (it never waits long for a slow font)
+let opening=true,opT=0,opN=0;$('#fcss').media='all';
+function opens(raw){opT+=Math.min(raw,.25);let f=true;try{const F=[...document.fonts].filter(q=>/Baloo/.test(q.family));f=F.some(q=>q.status==='loaded')&&!F.some(q=>q.status==='loading')}catch(e){}
+  if(!(f&&Object.keys(HU.img).length===Object.keys(ICO).length||opT>(RC.on?1:4)))return;if(!opN++)fit();if(opN>4){opening=false;window.opened&&opened()}}
 homeInfo();document.body.classList.add('hidden-ui');applyFx();fxUI();
 addEventListener('visibilitychange',()=>{if(document.hidden)saveRun()});addEventListener('pagehide',saveRun);
 fit();openHome();raceBoot();requestAnimationFrame(frame);
